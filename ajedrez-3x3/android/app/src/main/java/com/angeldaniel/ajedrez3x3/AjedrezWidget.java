@@ -92,9 +92,9 @@ public class AjedrezWidget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_ajedrez);
         for (int i = 0; i < 9; i++) {
             int c = i % 3, r = i / 3, k = pieceAt(p, c, r);
-            v.setTextViewText(CELLS[i], k >= 0 ? GLYPH[k] : "");
-            int bg = (r + c) % 2 == 0 ? 0xFFE8DCC4 : 0xFFB89572;
-            if (k >= 0 && k == sel) bg = 0xFFD9C46A;
+            v.setImageViewResource(CELLS[i], k >= 0 ? IMG[k] : R.drawable.pc_none);
+            int bg = (r + c) % 2 == 0 ? 0xFFD6D6D6 : 0xFF8C8C8C;
+            if (k >= 0 && k == sel) bg = 0xFFFFFFFF;
             v.setInt(CELLS[i], "setBackgroundColor", bg);
             v.setOnClickPendingIntent(CELLS[i], pi(ctx, ACTION_TAP, i, i));
         }
