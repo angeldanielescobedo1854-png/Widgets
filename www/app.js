@@ -28,7 +28,7 @@ const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60);
 
 /* ---------- medidas (unidad ≈ metro de una persona de 1.2 m) ---------- */
 const X0 = -1.6, X1 = 1.6, Z0 = -1.5, Z1 = 1.5, H = 1.75;
-const DESK = 0.5, SEAT = 0.29, BEDH = 0.3, LEG = 0.55;
+const DESK = 0.5, SEAT = 0.29, BEDH = 0.3, LEG = 0.445;
 const CY = 0x35e0ff, VI = 0x8b5cf6, BL = 0x4f7cff;
 
 /* ---------- utilidades ---------- */
@@ -834,148 +834,102 @@ drawMonitor(0); drawProj(0);
    PERSONAJE low-poly caricaturesco
    ============================================================ */
 const root = new THREE.Group(); root.userData.dyn = true; scene.add(root);
-const skin = M(0xe3b08c, 0.55), skinD = M(0xc98f6c, 0.6), hair = M(0x2b1f19, 0.5, 0.05);
-const hoodie = M(0x4a4e58, 0.92, 0, { bumpMap: fabricBump, bumpScale: 0.35 }), hoodieD = M(0x383b44, 0.92, 0, { bumpMap: fabricBump, bumpScale: 0.35 });
-const pants = M(0x1b1c21, 0.85, 0, { bumpMap: fabricBump, bumpScale: 0.3 }), shoeU = M(0x2c2f37, 0.6), shoeW = M(0xe9eaee, 0.7), sock = M(0xd9dbe2, 0.9);
-const eyeM = M(0x1a1310, 0.15), shine = M(0xffffff, 0.1, 0, { emissive: 0xffffff, emissiveIntensity: 0.7 });
-function lathe(pts, m, p, seg = 22) { const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), m)); p.add(o); return o; }
-function limb(r1, r2, len, m, p, y0 = 0) { const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 14), m)); o.position.y = y0 - len / 2; p.add(o); sph(r2, m, 0, y0 - len, 0, p, 1, 1, 1, 12); return o; }
-function ring(p, y, r, tube, m, sz = 1) { const g = grp(0, y, 0, p); g.scale.z = sz; const t = sh(new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 22), m)); t.rotation.x = Math.PI / 2; g.add(t); return g; }
-const Z = new THREE.Vector3(0, 0, 1);
-function tuft(p, c, pos, dir, r, sx, sy, sz) {          // mechón aplanado sobre la superficie del cráneo
-  const o = sph(r, hair, pos.x + c.x, pos.y + c.y, pos.z + c.z, p, sx, sy, sz, 16);
-  const zA = dir.clone().normalize(), n = pos.clone().normalize(), yA = n.sub(zA.clone().multiplyScalar(n.dot(zA))).normalize(), xA = new THREE.Vector3().crossVectors(yA, zA);
-  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA)); return o;
+/* Figura escultórica: cabeza esférica lisa sin rostro, cuerpo compacto y extremidades redondeadas */
+const body = M(0xd8d3cb, 0.52, 0.02, { envMapIntensity: 0.45 });
+function lathe(pts, m, p, seg = 28) { const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), m)); p.add(o); return o; }
+function limb(r1, r2, len, p, y0 = 0) {          // cápsula cónica de una sola pieza (sin costuras) que cuelga desde y0
+  const pts = [], N = 8;
+  for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r2 * Math.cos(a)), -len + r2 * Math.sin(a))); }
+  for (let i = 1; i <= N; i++) { const a = i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), r1 * Math.sin(a))); }
+  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts, 22), body)); o.position.y = y0; p.add(o); return o;
 }
-
+// cadera
 const hips = grp(0, LEG, 0, root);
-sph(0.1, pants, 0, -0.005, 0, hips, 1.02, 0.72, 0.72, 16);
-const torso = grp(0, 0.02, 0, hips);
-{ // sudadera con capucha
-  const body = lathe([[0, -0.02], [0.098, -0.02], [0.104, 0.02], [0.107, 0.09], [0.114, 0.17], [0.12, 0.225], [0.116, 0.26], [0.095, 0.288], [0.055, 0.305], [0, 0.308]], hoodie, torso); body.scale.z = 0.66;
-  ring(torso, -0.012, 0.101, 0.013, hoodieD, 0.66);                                                               // dobladillo acanalado
-  for (const y of [0.12, 0.19]) { const w = ring(torso, y, 0.112, 0.003, hoodieD, 0.66); w.rotation.z = (y - 0.15) * 0.6; }   // pliegues
-  rbox(0.13, 0.06, 0.016, 0.012, hoodieD, 0, 0.07, 0.068, torso).rotation.x = -0.1;                                 // bolsillo canguro
-  const hood = sh(new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.028, 8, 18, Math.PI), hoodieD)); hood.rotation.x = -Math.PI / 2; hood.position.set(0, 0.29, -0.005); torso.add(hood);
-  sph(0.07, hoodieD, 0, 0.265, -0.07, torso, 1.15, 0.85, 0.6, 14);
-  ring(torso, 0.3, 0.05, 0.02, hoodieD, 0.85);                                                                     // cuello de la capucha
-  for (const s_ of [-1, 1]) { rod([s_ * 0.026, 0.288, 0.058], [s_ * 0.031, 0.2, 0.077], 0.0035, sock, torso, 6); cyl(0.005, 0.005, 0.014, M(0xb9bcc6, 0.4, 0.6), s_ * 0.031, 0.194, 0.077, torso, 8); }
-}
-const neck = grp(0, 0.32, 0, torso);
-cyl(0.036, 0.04, 0.06, skin, 0, 0.0, 0, neck, 14);
-const head = grp(0, 0.01, 0, neck);
-{ // cráneo + mandíbula en una sola malla suave
-  const g = new THREE.SphereGeometry(0.116, 36, 28), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const d = Math.max(0, -y / 0.116);
-    x *= 1 - 0.16 * d * d; z *= (1 - 0.04 * d) * (z > 0 ? 1 + 0.06 * d : 1); y *= y < 0 ? 1.06 : 1.02;
-    p.setXYZ(i, x, y, z * 0.98);
-  }
-  g.computeVertexNormals();
-  const sk = sh(new THREE.Mesh(g, skin)); sk.position.set(0, 0.125, 0); head.add(sk);
-}
-for (const s_ of [-1, 1]) { sph(0.026, skin, s_ * 0.113, 0.115, -0.004, head, 0.45, 1, 0.75, 10); sph(0.014, skinD, s_ * 0.119, 0.115, 0.0, head, 0.3, 0.8, 0.6, 8); }
-sph(0.012, skin, 0, 0.1, 0.111, head, 0.95, 1.1, 0.85, 10);            // nariz
-for (const s_ of [-1, 1]) { const b = rbox(0.036, 0.008, 0.01, 0.003, hair, s_ * 0.042, 0.153, 0.104, head); b.rotation.set(-0.25, 0, -s_ * 0.13); sph(0.017, M(0xe39a86, 0.75), s_ * 0.064, 0.088, 0.088, head, 1, 0.55, 0.35, 8); }
-const mouth = sh(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0028, 6, 14, Math.PI * 0.8), M(0x9c5a4c, 0.6))); mouth.position.set(0, 0.074, 0.104); mouth.rotation.z = Math.PI + Math.PI * 0.1; head.add(mouth);
-const eyeG = grp(0, 0.123, 0, head);
-for (const s_ of [-1, 1]) { sph(0.0155, eyeM, s_ * 0.04, 0, 0.1, eyeG, 0.9, 1.25, 0.55, 12); sph(0.0045, shine, s_ * 0.04 + 0.005, 0.007, 0.108, eyeG, 1, 1, 0.5, 6); }
-{ // cabello con mechones
-  const C = new THREE.Vector3(0, 0.14, -0.008);
-  const cap = sh(new THREE.Mesh(new THREE.SphereGeometry(0.124, 28, 18, 0, Math.PI * 2, 0, 1.62), hair)); cap.position.copy(C); cap.rotation.x = -0.5; cap.scale.set(1.03, 1, 1.04); head.add(cap);
-  const onS = (pol, az, r = 0.124) => new THREE.Vector3(Math.sin(pol) * Math.cos(az) * r * 1.03, Math.cos(pol) * r, Math.sin(pol) * Math.sin(az) * r * 1.04);
-  for (let i = 0; i < 11; i++) {                      // corona: mechones que caen hacia atrás y a los lados
-    const az = i / 11 * Math.PI * 2 + 0.2, a = onS(0.55, az), b = onS(1.15, az);
-    tuft(head, C, a.clone().multiplyScalar(1.0), b.clone().sub(a), 0.05, 0.75, 0.3, 1.35);
-  }
-  for (let i = 0; i < 6; i++) {                       // nuca
-    const az = Math.PI + 0.4 + i / 5 * (Math.PI - 0.8); const a = onS(1.45, az), b = onS(1.85, az);
-    tuft(head, C, a.clone().multiplyScalar(0.97), b.clone().sub(a), 0.04, 0.8, 0.26, 1.15);
-  }
-  for (const az of [0.15, Math.PI - 0.15]) { const a = onS(1.05, az), b = onS(1.4, az + (az < 1 ? 0.3 : -0.3)); tuft(head, C, a.clone().multiplyScalar(0.98), b.clone().sub(a), 0.034, 0.8, 0.26, 1.1); }
-  for (const [az, sw] of [[Math.PI / 2 - 0.42, -0.7], [Math.PI / 2 - 0.1, -0.6], [Math.PI / 2 + 0.22, -0.5], [Math.PI / 2 + 0.5, -0.3]]) {   // flequillo barrido
-    const a = onS(0.72, az), b = onS(1.0, az).add(new THREE.Vector3(sw * 0.05, 0, 0));
-    tuft(head, C, a.clone().multiplyScalar(1.01), b.clone().sub(a), 0.042, 0.7, 0.3, 1.3);
-  }
-  tuft(head, C, onS(0.25, Math.PI / 2).multiplyScalar(1.02), new THREE.Vector3(0.25, 0.5, -1), 0.035, 0.7, 0.35, 1.3);     // remolino superior
-  for (const s_ of [-1, 1]) rbox(0.012, 0.04, 0.024, 0.005, hair, s_ * 0.112, 0.135, 0.03, head);          // patillas
-}
+// torso compacto, ligeramente ancho
+const torso = grp(0, 0.015, 0, hips);
+lathe([[0, -0.085], [0.045, -0.08], [0.075, -0.06], [0.09, -0.03], [0.096, 0.0], [0.1, 0.06], [0.11, 0.14], [0.116, 0.19], [0.108, 0.226], [0.08, 0.252], [0.045, 0.264], [0, 0.266]], body, torso).scale.set(1.04, 0.88, 0.76);
+// cuello + cabeza esférica
+const neck = grp(0, 0.226, 0, torso);
+lathe([[0.05, -0.02], [0.044, 0.0], [0.037, 0.025], [0.04, 0.045], [0.0, 0.05]], body, neck, 20);
+const head = grp(0, 0.03, 0, neck);
+sph(0.166, body, 0, 0.155, 0, head, 1, 1, 1, 40);
 function makeArm(side) {
-  const sh_ = grp(side * 0.13, 0.262, 0, torso);
-  sph(0.054, hoodie, -side * 0.012, -0.002, 0, sh_, 1.15, 0.9, 0.85, 16);
-  limb(0.043, 0.037, 0.15, hoodie, sh_, -0.01);
-  const el = grp(0, -0.17, 0, sh_);
-  limb(0.036, 0.031, 0.115, hoodie, el, 0.0);
-  ring(el, -0.02, 0.036, 0.0025, hoodieD); ring(el, -0.06, 0.034, 0.0025, hoodieD);
-  ring(el, -0.125, 0.03, 0.009, hoodieD);                                                    // puño acanalado
-  cyl(0.021, 0.024, 0.04, skin, 0, -0.145, 0, el, 12);
-  const hand = grp(0, -0.17, 0, el);
-  rbox(0.024, 0.055, 0.05, 0.011, skin, 0, -0.022, 0, hand);
-  for (let i = 0; i < 4; i++) { const f = caps(0.0075, 0.022 - (i === 3 ? 0.005 : 0), skin, -side * 0.002, -0.06 - (i === 1 || i === 2 ? 0.004 : 0), -0.018 + i * 0.012, hand); f.rotation.z = side * 0.22; }
-  const th = caps(0.0085, 0.02, skin, -side * 0.008, -0.03, 0.03, hand); th.rotation.x = 0.7; th.rotation.z = side * 0.3;
-  return { sh: sh_, el, hand };
+  const sh_ = grp(side * 0.12, 0.188, 0, torso);
+  limb(0.045, 0.036, 0.11, sh_, -0.005);
+  const el = grp(0, -0.122, 0, sh_);
+  limb(0.036, 0.031, 0.095, el, 0);
+  const hand = grp(0, -0.11, 0, el);                                    // muñeca
+  sph(0.034, body, 0, -0.026, 0, hand, 0.62, 1.05, 1.0, 16);             // palma
+  const fing = grp(0, -0.05, 0, hand);
+  for (let i = 0; i < 4; i++) { const f = caps(0.0085, 0.024 - (i === 3 ? 0.006 : 0) + (i === 1 ? 0.004 : 0), body, 0, -0.016, -0.019 + i * 0.0128, fing); f.rotation.x = (i - 1.5) * 0.12; }
+  const th = grp(-side * 0.006, -0.018, 0.024, hand); const t = caps(0.009, 0.02, body, 0, -0.012, 0, th); th.rotation.set(0.65, 0, side * 0.35);
+  return { sh: sh_, el, hand, fing, th };
+}
+function footGeo() {
+  const g = new THREE.SphereGeometry(0.06, 26, 18), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i) * 0.82, y = p.getY(i) * 0.55, z = p.getZ(i) * 1.35; if (y < -0.022) y = -0.022 - (y + 0.022) * 0.18; if (z > 0) { z *= 1.06; y *= 1 - 0.15 * z / 0.085; } p.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); return g;
 }
 function makeLeg(side) {
-  const hp = grp(side * 0.055, -0.02, 0, hips);
-  sph(0.056, pants, 0, 0, 0, hp, 1, 1, 1, 12);
-  limb(0.055, 0.044, 0.25, pants, hp, 0);
-  const kn = grp(0, -0.25, 0, hp);
-  limb(0.044, 0.037, 0.2, pants, kn, 0);
-  ring(kn, -0.07, 0.042, 0.003, M(0x141519, 0.85));
-  cyl(0.041, 0.045, 0.03, pants, 0, -0.205, 0, kn, 14);                                        // bajo del pantalón
-  cyl(0.026, 0.027, 0.03, sock, 0, -0.228, 0, kn, 12);
-  const ft = grp(0, -0.24, 0, kn);
-  rbox(0.078, 0.05, 0.128, 0.022, shoeU, 0, -0.008, 0.026, ft);
-  sph(0.038, shoeU, 0, -0.016, 0.075, ft, 1, 0.62, 1.0, 14);
-  rbox(0.084, 0.018, 0.148, 0.008, shoeW, 0, -0.034, 0.03, ft);
-  box(0.07, 0.004, 0.13, M(0x8a8e98, 0.95), 0, -0.0435, 0.03, ft, false);
-  for (const s_ of [-1, 1]) box(0.003, 0.012, 0.06, M(0x6d4fe0, 0.5), s_ * 0.04, -0.014, 0.03, ft, false);
-  for (let k = 0; k < 3; k++) box(0.032, 0.004, 0.006, shoeW, 0, 0.018 - k * 0.002, 0.028 + k * 0.017, ft, false);
-  rbox(0.05, 0.022, 0.03, 0.008, shoeU, 0, 0.022, -0.012, ft);
+  const hp = grp(side * 0.058, -0.02, 0, hips);
+  limb(0.056, 0.048, 0.17, hp, 0);
+  const kn = grp(0, -0.17, 0, hp);
+  limb(0.048, 0.041, 0.2, kn, 0);
+  const ft = grp(0, -0.2, 0, kn);                                       // tobillo
+  const f = sh(new THREE.Mesh(footGeo(), body)); f.scale.setScalar(1.15); f.position.set(0, -0.031 * 1.15 + 0.0, 0.035); ft.add(f);
   return { hp, kn, ft };
 }
 const AL = makeArm(1), AR = makeArm(-1), LL = makeLeg(1), LR = makeLeg(-1);
 // lata (cyan) en mano derecha
-const can = grp(0.03, -0.045, 0.0, AR.hand); can.visible = false;
+const can = grp(0.03, -0.05, 0.0, AR.hand); can.visible = false;
 cyl(0.022, 0.022, 0.07, M(0x2fc8ff, 0.3, 0.7), 0, 0.02, 0, can, 14); cyl(0.0225, 0.0225, 0.012, M(0xdfe3ea, 0.3, 0.9), 0, 0.06, 0, can, 14);
-const charShadow = blob(0.34, 0.26, 0, 0, 0.5); charShadow.userData.dyn = true;
+const charShadow = blob(0.38, 0.32, 0, 0, 0.55); charShadow.userData.dyn = true;
 
 /* ---------- pose + animación ---------- */
-const P0 = { hy: 0, tl: 0, tt: 0, hx: 0, hw: 0, ls: 0, le: -0.15, lz: 0.08, rs: 0, re: -0.15, rz: -0.08, lh: 0, lk: 0.04, rh: 0, rk: 0.04, wr: 0, fc: 1 };
-let cur = { ...P0 }, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, tclock = 0, turnErr = 0, blinkT = 2.5;
+const P0 = { hy: 0, tl: 0, tt: 0, hx: 0, hw: 0, hz: 0, ls: 0.05, le: -0.22, lz: 0.12, rs: 0.05, re: -0.22, rz: -0.12, lh: 0, lk: 0.05, rh: 0, rk: 0.05, wr: 0, fc: 1, gl: 0.25, gr: 0.25, lwx: 0, rwx: 0 };
+let cur = { ...P0 }, vel = {}, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, tclock = 0, turnErr = 0;
+for (const k in P0) vel[k] = 0;
 const setPose = (o, k = 7) => { tgt = { ...P0, ...o }; smooth = k; };
+const lookAt = { yaw: 0, pitch: 0, ty: 0, tp: 0, next: 1 };
 function applyPose(dt, t) {
-  const a = 1 - Math.exp(-dt * smooth);
-  for (const k in cur) cur[k] += (tgt[k] - cur[k]) * a;
-  const sw = Math.sin(phase), cs = Math.cos(phase), A = walkAmp;
-  const br = Math.sin(t * 1.9) * 0.008;
-  // cadera y tronco con contrapeso al caminar
-  hips.position.y = LEG + cur.hy + (Math.abs(cs) - 0.6) * 0.016 * A;
-  hips.rotation.z = sw * 0.035 * A; hips.rotation.y = -sw * 0.09 * A;
-  torso.rotation.x = cur.tl + br + 0.05 * A; torso.rotation.y = cur.tt + sw * 0.16 * A + Math.sin(t * 0.7 + 2) * 0.04; torso.rotation.z = Math.sin(t * 0.8) * 0.02 - sw * 0.03 * A; torso.scale.y = 1 + br * 0.8;
-  // cabeza: mira hacia donde va a girar y se mueve sutilmente
-  const look = Math.max(-0.6, Math.min(0.6, turnErr)) * 0.55;
-  head.rotation.x = cur.hx - br * 0.5 + Math.sin(t * 1.3) * 0.03 - (Math.abs(cs) - 0.6) * 0.04 * A;
-  head.rotation.y = cur.hw + look + Math.sin(t * 0.9) * 0.07 + Math.sin(t * 2.1 + 1) * 0.035 - sw * 0.12 * A;
-  head.rotation.z = Math.sin(t * 0.5) * 0.015;
-  // brazos con balanceo natural y codos relajados
+  // muelle críticamente amortiguado: arranca y frena con suavidad, sin saltos
+  const w = smooth * 0.9, dtc = Math.min(dt, 0.04);
+  for (const k in cur) { const acc = w * w * (tgt[k] - cur[k]) - 2 * w * vel[k]; vel[k] += acc * dtc; cur[k] += vel[k] * dtc; }
+  const sw = Math.sin(phase), cs = Math.cos(phase), A = walkAmp, s2 = Math.sin(phase * 2);
+  const br = Math.sin(t * 1.7) * 0.01;
+  // mirada: la cabeza esférica explora la habitación de vez en cuando
+  lookAt.next -= dt; if (lookAt.next < 0) { lookAt.next = 1.2 + Math.random() * 2.8; lookAt.ty = (Math.random() - 0.5) * 0.9; lookAt.tp = (Math.random() - 0.5) * 0.25; }
+  lookAt.yaw += (lookAt.ty - lookAt.yaw) * Math.min(1, dt * 2.2); lookAt.pitch += (lookAt.tp - lookAt.pitch) * Math.min(1, dt * 2.2);
+  const busy = typing ? 0.25 : 1;
+  // cadera: rebote vertical (2 por ciclo), balanceo lateral y giro
+  hips.position.y = LEG + cur.hy - (1 - Math.abs(cs)) * 0.0 + (Math.abs(cs) - 0.64) * 0.022 * A;
+  hips.position.x = sw * 0.012 * A;
+  hips.rotation.z = -sw * 0.05 * A; hips.rotation.y = -sw * 0.12 * A;
+  torso.rotation.x = cur.tl + br + 0.06 * A; torso.rotation.y = cur.tt + sw * 0.2 * A + Math.sin(t * 0.6 + 2) * 0.03; torso.rotation.z = sw * 0.05 * A + Math.sin(t * 0.8) * 0.015;
+  // cabeza: acompaña al cuerpo, anticipa los giros y mira alrededor
+  const look = Math.max(-0.7, Math.min(0.7, turnErr)) * 0.6;
+  neck.rotation.x = cur.hx * 0.4 - br * 0.6 + s2 * 0.02 * A;
+  head.rotation.x = cur.hx * 0.6 + lookAt.pitch * busy * 0.5;
+  head.rotation.y = cur.hw + look + lookAt.yaw * busy * (1 - A * 0.6) - sw * 0.14 * A;
+  head.rotation.z = cur.hz + Math.sin(t * 0.5) * 0.02 - sw * 0.03 * A;
+  // brazos con balanceo opuesto a las piernas
   const ty = typing ? 1 : 0;
-  AL.sh.rotation.set(cur.ls + sw * 0.5 * A + Math.sin(t * 1.1) * 0.03, 0, cur.lz + br * 2 + 0.05 * A);
-  AR.sh.rotation.set(cur.rs - sw * 0.5 * A + Math.sin(t * 1.4 + 1) * 0.03, ty * Math.sin(tclock * 1.6) * 0.07, cur.rz - br * 2 - 0.05 * A);
-  AL.el.rotation.x = cur.le - (0.15 + Math.max(0, -sw) * 0.45) * A + ty * Math.sin(tclock * 17) * 0.05;
-  AR.el.rotation.x = cur.re - (0.15 + Math.max(0, sw) * 0.45) * A + ty * Math.sin(tclock * 2.3 + 1) * 0.03;
-  AL.hand.rotation.set(ty * (Math.sin(tclock * 19) * 0.12 + 0.1), cur.wr * Math.PI / 2, 0.12 * A);
-  AR.hand.rotation.set(ty * 0.12, -cur.wr * Math.PI / 2, -0.12 * A);
+  AL.sh.rotation.set(cur.ls + sw * 0.55 * A + Math.sin(t * 1.1) * 0.025, 0, cur.lz + br * 1.5 + 0.06 * A);
+  AR.sh.rotation.set(cur.rs - sw * 0.55 * A + Math.sin(t * 1.3 + 1) * 0.025, ty * Math.sin(tclock * 1.6) * 0.06, cur.rz - br * 1.5 - 0.06 * A);
+  AL.el.rotation.x = cur.le - (0.1 + Math.max(0, -sw) * 0.5) * A + ty * Math.sin(tclock * 16) * 0.04;
+  AR.el.rotation.x = cur.re - (0.1 + Math.max(0, sw) * 0.5) * A + ty * Math.sin(tclock * 2.1 + 1) * 0.03;
+  AL.hand.rotation.set(cur.lwx + ty * (Math.sin(tclock * 18) * 0.1), cur.wr * Math.PI / 2, 0.15 * A);
+  AR.hand.rotation.set(cur.rwx + ty * Math.sin(tclock * 3.1) * 0.04, -cur.wr * Math.PI / 2, -0.15 * A);
+  AL.fing.rotation.z = -(cur.gl + ty * Math.max(0, Math.sin(tclock * 13)) * 0.3); AR.fing.rotation.z = cur.gr + ty * Math.max(0, Math.sin(tclock * 7)) * 0.15;
   // piernas: la rodilla se flexiona en la fase de vuelo
-  LL.hp.rotation.x = cur.lh - sw * 0.55 * A; LR.hp.rotation.x = cur.rh + sw * 0.55 * A;
-  LL.kn.rotation.x = cur.lk + (0.85 * Math.max(0, cs) + 0.06) * A;
-  LR.kn.rotation.x = cur.rk + (0.85 * Math.max(0, -cs) + 0.06) * A;
-  // tobillos: pie plano + talón/punta al caminar
-  LL.ft.rotation.x = -(LL.hp.rotation.x + LL.kn.rotation.x) * cur.fc + (0.3 * Math.max(0, cs) - 0.2 * Math.max(0, sw)) * A;
-  LR.ft.rotation.x = -(LR.hp.rotation.x + LR.kn.rotation.x) * cur.fc + (0.3 * Math.max(0, -cs) - 0.2 * Math.max(0, -sw)) * A;
-  // parpadeo
-  blinkT -= dt; eyeG.scale.y = blinkT < 0 ? 0.12 : 1; if (blinkT < -0.11) blinkT = 2 + Math.random() * 3.5;
+  LL.hp.rotation.x = cur.lh - sw * 0.45 * A; LR.hp.rotation.x = cur.rh + sw * 0.45 * A;
+  LL.kn.rotation.x = cur.lk + (0.95 * Math.max(0, cs) + 0.08) * A;
+  LR.kn.rotation.x = cur.rk + (0.95 * Math.max(0, -cs) + 0.08) * A;
+  // tobillos: pie plano en el apoyo, talón al contacto y punta al despegar
+  LL.ft.rotation.x = -(LL.hp.rotation.x + LL.kn.rotation.x) * cur.fc + (0.35 * Math.max(0, cs) - 0.22 * Math.max(0, sw)) * A;
+  LR.ft.rotation.x = -(LR.hp.rotation.x + LR.kn.rotation.x) * cur.fc + (0.35 * Math.max(0, -cs) - 0.22 * Math.max(0, -sw)) * A;
   charShadow.position.set(root.position.x, 0.003, root.position.z);
+  charShadow.scale.setScalar(1 - Math.max(0, -cur.hy) * 0.8);
 }
 
 /* ---------- planificador asíncrono ---------- */
@@ -1026,7 +980,7 @@ function planPath(sx, sz, tx, tz) {
   return out;
 }
 const stepTo = (x, z, spd, final) => new Promise(r => { mover = { x, z, spd, r, final }; });
-async function walkTo(x, z, spd = 1.1) { const path = planPath(root.position.x, root.position.z, x, z); for (let i = 0; i < path.length; i++) await stepTo(path[i][0], path[i][1], spd, i === path.length - 1); }
+async function walkTo(x, z, spd = 0.8) { const path = planPath(root.position.x, root.position.z, x, z); for (let i = 0; i < path.length; i++) await stepTo(path[i][0], path[i][1], spd, i === path.length - 1); }
 function moveRoot(o, dur) {
   const x0 = root.position.x, z0 = root.position.z, y0 = root.rotation.y, dy = o.yaw !== undefined ? wrap(o.yaw - y0) : 0;
   const c = o.chair ? { x: chair.position.x, z: chair.position.z, y: chair.rotation.y, dy: wrap(o.chair.yaw - chair.rotation.y) } : null;
@@ -1050,7 +1004,7 @@ function updateSim(dt) {
       const want = Math.atan2(dx, dz), err = wrap(want - root.rotation.y); turnErr = err;
       root.rotation.y += Math.sign(err) * Math.min(Math.abs(err), dt * (walking ? 4 : 5));
       if (Math.abs(err) < 0.35 || (walking && Math.abs(err) < 0.9)) {        // gira primero, luego avanza
-        const st = Math.min(d, mover.spd * dt * (walking ? 1 : 0.4)); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += dt * mover.spd * 11;
+        const st = Math.min(d, mover.spd * dt * (0.35 + 0.65 * walkAmp)); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += st / 0.74 * Math.PI * 2;
       } else walking = false;
     }
   } else { walking = false; turnErr *= Math.max(0, 1 - dt * 4); }
@@ -1059,34 +1013,53 @@ function updateSim(dt) {
 }
 
 /* ---------- poses ---------- */
-const SIT_PC = { wr: 1, hy: -0.225, tl: 0.1, hx: -0.12, ls: -0.45, le: -1.3, lz: 0.1, rs: -0.45, re: -1.3, rz: -0.1, lh: -1.5, lk: 1.5, rh: -1.5, rk: 1.5 };
+const SIT_PC = { wr: 1, hy: -0.11, tl: 0.22, hx: -0.12, ls: -0.95, le: -0.75, lz: 0.16, rs: -0.95, re: -0.75, rz: -0.16, lh: -1.5, lk: 1.42, rh: -1.5, rk: 1.42, lwx: 0.35, rwx: 0.35, gl: 0.35, gr: 0.4 };
 const where = { v: 'floor' };
-const SPOTS = { deskSide: [-0.55, -0.5], fridge: [-0.2, -0.78], bedSide: [0.7, -0.42], rug: [-0.1, 0.4], watch: [-0.25, 0.5] };
+const SPOTS = { deskSide: [-0.55, -0.62], fridge: [-0.2, -0.78], bedSide: [0.7, -0.42], rug: [-0.1, 0.4], watch: [-0.25, 0.5] };
 const SEATPOS = { x: -0.98, z: -0.8 };
+const CHAIR_FRONT = -0.7;      // punto donde se coloca antes de sentarse
 let holdingCan = false;
 
 async function sitPC() {
   await walkTo(...SPOTS.deskSide);
-  await turnTo(-Math.PI / 2, 0.4);
-  setPose({ ...SIT_PC, tl: 0.02 }, 6);
-  await moveRoot({ x: SEATPOS.x + 0.0, z: SEATPOS.z, yaw: Math.PI, chair: { x: SEATPOS.x, z: SEATPOS.z, yaw: Math.PI } }, 0.55);
-  where.v = 'pc'; setPose(SIT_PC, 4);
+  // gira la silla hacia el escritorio y se coloca delante de ella
+  await tween(0.5, (() => { const x0 = chair.position.x, z0 = chair.position.z, y0 = chair.rotation.y, dy = wrap(Math.PI - y0); return (e) => { chair.position.x = x0 + (SEATPOS.x - x0) * e; chair.position.z = z0 + (-0.48 - z0) * e; chair.rotation.y = y0 + dy * e; }; })());
+  await walkTo(SEATPOS.x, CHAIR_FRONT);
+  await turnTo(Math.PI, 0.45);
+  // se sienta: inclina el torso, dobla las rodillas y baja hasta el asiento
+  setPose({ hy: -0.06, tl: 0.38, hx: 0.1, lh: -0.7, lk: 1.0, rh: -0.7, rk: 1.0, ls: -0.3, rs: -0.3, le: -0.5, re: -0.5 }, 6);
+  await moveRoot({ z: -0.56 }, 0.45);
+  setPose({ ...SIT_PC, tl: 0.05, ls: -0.2, rs: -0.2, le: -0.9, re: -0.9, lwx: 0, rwx: 0, wr: 0.4 }, 6);
+  await moveRoot({ z: -0.48 }, 0.4);
+  // se acerca al escritorio junto con la silla
+  where.v = 'pc';
+  setPose({ ...SIT_PC, tl: 0.12 }, 5);
+  await moveRoot({ x: SEATPOS.x, z: SEATPOS.z, yaw: Math.PI, chair: { x: SEATPOS.x, z: SEATPOS.z, yaw: Math.PI } }, 0.7);
+  setPose(SIT_PC, 4);
 }
 async function leavePC() {
-  setPose({ ...SIT_PC, tl: 0.15 }, 7); await sleep(0.15);
-  const ya = wrap(-Math.PI / 2);
-  await moveRoot({ x: SPOTS.deskSide[0], z: SPOTS.deskSide[1], yaw: ya, chair: { x: CHAIR_IDLE.x, z: CHAIR_IDLE.z, yaw: CHAIR_IDLE.yaw + rnd(-0.4, 0.4) } }, 0.55);
-  setPose({}, 6); where.v = 'floor'; await sleep(0.05);
+  typing = false;
+  // empuja la silla hacia atrás
+  setPose({ ...SIT_PC, tl: 0.1, ls: -0.5, rs: -0.5, le: -0.6, re: -0.6, wr: 0.6 }, 6);
+  await moveRoot({ z: -0.5, chair: { x: SEATPOS.x, z: -0.5, yaw: Math.PI + rnd(-0.15, 0.15) } }, 0.6);
+  // se inclina hacia delante, apoya las manos en los muslos y extiende las piernas
+  setPose({ hy: -0.085, tl: 0.5, hx: 0.15, lh: -1.2, lk: 1.3, rh: -1.2, rk: 1.3, ls: -0.55, rs: -0.55, le: -0.5, re: -0.5 }, 7); await sleep(0.3);
+  setPose({ hy: -0.04, tl: 0.32, hx: 0.08, lh: -0.55, lk: 0.75, rh: -0.55, rk: 0.75, ls: -0.25, rs: -0.25 }, 6);
+  await moveRoot({ z: CHAIR_FRONT - 0.02 }, 0.45);
+  // recupera el equilibrio
+  setPose({ tl: -0.04, hx: -0.04, ls: 0.1, rs: 0.1 }, 6); where.v = 'floor'; await sleep(0.3);
+  setPose({}, 5);
+  await walkTo(-0.62, -0.7);
 }
 async function routinePC() {
   if (where.v !== 'pc') await sitPC();
-  const total = rnd(1.5, 3); let el = 0;
+  const total = rnd(4, 7.5); let el = 0;
   while (el < total) {
-    const r = Math.random(), d = rnd(0.9, 1.5); el += d;
-    if (r < 0.65) { typing = true; setPose({ ...SIT_PC, hx: -0.1 + rnd(-0.05, 0.05), tl: 0.08 + rnd(0, 0.06) }, 4); }
-    else if (r < 0.8) { typing = false; setPose({ ...SIT_PC, tl: -0.18, hx: -0.05, ls: -0.15, le: -2.6, lz: 0.9, rs: -0.15, re: -2.6, rz: -0.9 }, 3); }   // estirarse hacia atrás con las manos en la nuca
-    else if (r < 0.9) { typing = false; setPose({ ...SIT_PC, hw: rnd(-0.5, 0.5), tl: -0.05, hx: 0.05, ls: -0.2, le: -0.9, rs: -0.35 }, 3); }
-    else { typing = false; setPose({ ...SIT_PC, tl: 0.2, hx: 0.1 }, 3); }
+    const r = Math.random(), d = rnd(1.1, 2.0); el += d;
+    if (r < 0.62) { typing = true; setPose({ ...SIT_PC, hx: -0.12 + rnd(-0.06, 0.06), hw: rnd(-0.15, 0.15), tl: SIT_PC.tl + rnd(-0.05, 0.05) }, 4); }
+    else if (r < 0.74) { typing = false; setPose({ ...SIT_PC, tl: -0.12, hx: -0.15, ls: -2.7, le: -0.25, lz: 0.35, rs: -2.7, re: -0.25, rz: -0.35, wr: 0, gl: 0.0, gr: 0.0, lwx: 0, rwx: 0 }, 3); }   // estirarse en la silla
+    else if (r < 0.87) { typing = false; setPose({ ...SIT_PC, hw: rnd(-0.6, 0.6), hz: rnd(-0.15, 0.15), tl: 0.02, ls: -0.35, le: -0.6, rs: -0.9 }, 3); }                // mirar alrededor
+    else { typing = true; setPose({ ...SIT_PC, tl: 0.3, hx: -0.05, hz: 0.12 }, 3); }                                                                         // se acerca a la pantalla
     await sleep(d);
   }
   typing = false;
@@ -1118,28 +1091,34 @@ async function routineBed(mode) {
   if (where.v === 'pc') await leavePC();
   if (root.position.x < 0.4) await walkTo(0.36, -0.42);
   await walkTo(...SPOTS.bedSide);
-  await turnTo(Math.PI / 2, 0.4);
+  await turnTo(-Math.PI / 2, 0.55);                      // de espaldas a la cama
   if (holdingCan) { holdingCan = false; can.visible = false; }
-  setPose({ hy: -0.18, tl: 0.15, lh: -1.0, lk: 0.9, rh: -1.0, rk: 0.9 }, 5);
-  const hipsZ = mode === 'lie' ? -0.3 : -0.13;
-  await moveRoot({ x: bcx + 0.0, z: -0.3, yaw: Math.PI / 2 }, 0.5);
-  const sitP = { hy: -0.19, tl: -0.1, hx: 0.0, ls: -0.25, le: -1.0, rs: -0.25, re: -1.0, lh: -1.48, lk: 0.1, rh: -1.45, rk: 0.1, lz: 0.12, rz: -0.12 };
-  setPose(sitP, 4);
-  await moveRoot({ x: bcx, z: hipsZ, yaw: Math.PI }, 0.6); where.v = 'bed';
-  const total = rnd(1.6, 3.2); let el = 0;
+  // se sienta en el borde: torso hacia delante, rodillas flexionadas, retrocede hasta el colchón
+  setPose({ hy: -0.07, tl: 0.38, hx: 0.12, lh: -0.75, lk: 1.05, rh: -0.75, rk: 1.05, ls: -0.25, rs: -0.25 }, 6);
+  await moveRoot({ x: 0.84 }, 0.5);
+  const EDGE = { hy: -0.095, tl: -0.04, hx: -0.02, ls: -0.35, le: -0.5, lz: 0.1, rs: -0.35, re: -0.5, rz: -0.1, lh: -1.45, lk: 1.25, rh: -1.45, rk: 1.25, wr: 0.5, lwx: 0.2, rwx: 0.2 };
+  setPose(EDGE, 5);
+  await moveRoot({ x: 0.97 }, 0.5); where.v = 'bed';
+  if (mode === 'lie') {                                    // se recuesta a lo largo de la cama
+    setPose({ ...EDGE, tl: -0.4 }, 4);
+    await moveRoot({ x: bcx, z: -0.6, yaw: Math.PI }, 1.1);
+  }
+  const total = rnd(4, 7); let el = 0;
   while (el < total) {
-    const d = rnd(0.9, 1.4); el += d; const r = Math.random();
-    if (mode === 'lie') setPose({ fc: 0.15, hy: -0.2, tl: -1.22, hx: 0.85 + rnd(-0.1, 0.1), ls: -0.5, le: -1.7, lz: 0.35, rs: -1.4, re: -2.5, rz: -0.6, lh: -1.5, lk: 0.12, rh: -1.5, rk: 0.12, tt: rnd(-0.06, 0.06) }, 2.5);
-    else if (r < 0.7) setPose({ ...sitP, hx: 0.0 + rnd(-0.06, 0.06) }, 3);
-    else if (r < 0.85) setPose({ ...sitP, hx: -0.1, hw: rnd(-0.3, 0.3), ls: -1.2, le: -2.4, rs: -1.2, re: -2.4, lz: 0.6, rz: -0.6 }, 3);
-    else setPose({ ...sitP, tl: 0.05, hx: 0.25, ls: -0.55, le: -1.9, rs: -0.55, re: -1.9, lz: 0.02, rz: -0.02 }, 3);
+    const d = rnd(1.1, 2); el += d; const r = Math.random();
+    if (mode === 'lie') setPose({ fc: 0.1, hy: -0.09, tl: -1.45 + rnd(-0.05, 0.05), hx: 0.55 + rnd(-0.1, 0.15), hw: rnd(-0.4, 0.4), ls: -2.6, le: -1.2, lz: 0.5, rs: r < 0.5 ? -2.6 : -0.3, re: r < 0.5 ? -1.2 : -0.2, rz: -0.5, lh: -1.45, lk: 0.1 + rnd(0, 0.5), rh: -1.5, rk: 0.08, wr: 0 }, 2.5);
+    else if (r < 0.45) setPose({ ...EDGE, hw: rnd(-0.5, 0.5), lk: 1.25 + rnd(-0.25, 0.15), rk: 1.25 + rnd(-0.15, 0.25) }, 3);                          // balancea las piernas
+    else if (r < 0.7) setPose({ ...EDGE, tl: -0.25, hx: -0.2, ls: 0.5, le: -0.2, lz: 0.4, rs: 0.5, re: -0.2, rz: -0.4, wr: 0 }, 3);                     // se apoya hacia atrás
+    else if (r < 0.85) setPose({ ...EDGE, hx: -0.18, ls: -2.8, le: -0.2, lz: 0.3, rs: -2.8, re: -0.2, rz: -0.3, gl: 0, gr: 0 }, 3);                       // se estira
+    else setPose({ ...EDGE, tl: 0.25, hx: 0.25, ls: -0.6, le: -1.0, rs: -0.6, re: -1.0 }, 3);                                                                 // mira al suelo
     await sleep(d);
   }
-  setPose({ ...sitP, tl: 0.3 }, 6); await sleep(0.2);
-  await moveRoot({ x: bcx, z: -0.3, yaw: Math.PI / 2 }, 0.45);
-  setPose({ hy: -0.1, tl: 0.15, lh: -0.5, lk: 0.5, rh: -0.5, rk: 0.5 }, 5);
-  await moveRoot({ x: SPOTS.bedSide[0], z: SPOTS.bedSide[1], yaw: Math.PI / 2 }, 0.5);
-  setPose({}, 6); where.v = 'floor'; await sleep(0.1);
+  if (mode === 'lie') { setPose({ ...EDGE, tl: -0.3 }, 4); await moveRoot({ x: 0.97, z: -0.42, yaw: -Math.PI / 2 }, 1.0); }
+  // se levanta: inclina el torso, empuja con las manos y extiende las piernas
+  setPose({ ...EDGE, tl: 0.5, hx: 0.15, ls: -0.2, rs: -0.2, le: -0.3, re: -0.3 }, 7); await sleep(0.3);
+  setPose({ hy: -0.04, tl: 0.3, lh: -0.5, lk: 0.7, rh: -0.5, rk: 0.7 }, 6);
+  await moveRoot({ x: SPOTS.bedSide[0] }, 0.5);
+  setPose({ tl: -0.04 }, 6); where.v = 'floor'; await sleep(0.25); setPose({}, 5);
 }
 
 async function routineWatch() {
@@ -1164,7 +1143,7 @@ async function routineIdle() {
   for (let i = 0; i < n; i++) {
     await walkTo(rnd(-0.7, 0.35), rnd(0.0, 1.1), 0.5);
     const r = Math.random();
-    if (r < 0.4) { setPose({ ls: -3.0, rs: -3.0, lz: 0.25, rz: -0.25, tl: -0.12, hx: -0.3, le: -0.1, re: -0.1 }, 3); await sleep(rnd(1.0, 1.5)); setPose({}, 3); }
+    if (r < 0.4) { setPose({ ls: -2.9, rs: -2.9, lz: 0.3, rz: -0.3, tl: -0.15, hx: -0.3, le: -0.1, re: -0.1, gl: 0, gr: 0, hy: 0.01 }, 3); await sleep(rnd(1.1, 1.6)); setPose({ tt: 0.35, ls: -2.6, rs: -2.6, lz: 0.4, rz: -0.4 }, 3); await sleep(0.6); setPose({ tt: -0.35, ls: -2.6, rs: -2.6, lz: 0.4, rz: -0.4 }, 3); await sleep(0.6); setPose({}, 3); }
     else if (r < 0.7) { for (let k = 0; k < 3; k++) { setPose({ hw: rnd(-0.8, 0.8), hx: rnd(-0.1, 0.15) }, 3); await sleep(rnd(0.4, 0.8)); } setPose({}, 3); }
     else { setPose({ tt: 0.25, ls: -0.3, rs: 0.2, hw: -0.3 }, 3); await sleep(0.5); setPose({ tt: -0.25, ls: 0.2, rs: -0.3, hw: 0.3 }, 3); await sleep(0.5); setPose({}, 3); }
     await sleep(rnd(0.1, 0.4));
