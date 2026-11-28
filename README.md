@@ -1,4 +1,4 @@
-# Cuarto Gamer 3D
+# Dormitorio Gamer 3D
 
 Cuarto gamer en 3D (Three.js) con una personita autónoma: juega en la PC, va al mini refri por una bebida, descansa o se acuesta en la cama y vuelve al setup.
 
