@@ -11,6 +11,7 @@ public class CuartoWallpaper extends WallpaperService {
 
     class VideoEngine extends Engine {
         private MediaPlayer mp;
+        private boolean ready = false, visible = true;
 
         @Override public void onSurfaceCreated(SurfaceHolder holder) {
             super.onSurfaceCreated(holder);
@@ -20,18 +21,20 @@ public class CuartoWallpaper extends WallpaperService {
                 mp.setSurface(holder.getSurface());
                 mp.setLooping(true);
                 mp.setVolume(0f, 0f);
-                mp.setOnPreparedListener(p -> { if (isVisible()) p.start(); });
+                mp.setOnPreparedListener(p -> { ready = true; p.start(); if (!visible) p.pause(); });
+                mp.setOnErrorListener((p, w, x) -> { release(); return true; });
                 mp.prepareAsync();
             } catch (Exception e) { release(); }
         }
 
-        @Override public void onVisibilityChanged(boolean visible) {
-            if (mp == null) return;
-            try { if (visible) mp.start(); else mp.pause(); } catch (IllegalStateException ignored) {}
+        @Override public void onVisibilityChanged(boolean v) {
+            visible = v;
+            if (mp == null || !ready) return;          // si aún no está listo, arrancará al prepararse
+            try { if (v) mp.start(); else mp.pause(); } catch (IllegalStateException ignored) {}
         }
 
         @Override public void onSurfaceDestroyed(SurfaceHolder holder) { release(); super.onSurfaceDestroyed(holder); }
         @Override public void onDestroy() { release(); super.onDestroy(); }
-        private void release() { if (mp != null) { try { mp.release(); } catch (Exception ignored) {} mp = null; } }
+        private void release() { ready = false; if (mp != null) { try { mp.release(); } catch (Exception ignored) {} mp = null; } }
     }
 }
