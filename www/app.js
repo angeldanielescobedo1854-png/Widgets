@@ -740,7 +740,7 @@ const clkCv = document.createElement('canvas'); clkCv.width = 256; clkCv.height 
 const clkTex = new THREE.CanvasTexture(clkCv); clkTex.colorSpace = THREE.SRGBColorSpace; clkTex.anisotropy = ANISO;
 let clkLast = '';
 function drawClock() {
-  const d = new Date(), txt = String(d.getHours()).padStart(2, '0') + (d.getSeconds() % 2 ? ' ' : ':') + String(d.getMinutes()).padStart(2, '0');
+  const d = new Date(), txt = Q.get('cap') ? '' : String(d.getHours()).padStart(2, '0') + (d.getSeconds() % 2 ? ' ' : ':') + String(d.getMinutes()).padStart(2, '0');
   if (txt === clkLast) return; clkLast = txt;
   const c = cctx; c.fillStyle = '#07080c'; c.fillRect(0, 0, 256, 96);
   c.font = '700 64px "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
