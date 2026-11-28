@@ -1200,6 +1200,15 @@ async function routineFridgeRun() { await routineFridge(); await routinePC(); }
 const ACTS = { fridgeRun: [routineFridgeRun, 2.2], pc: [routinePC, 2.6], bedSit: [() => routineBed('sit'), 1.5], bedLie: [() => routineBed('lie'), 1.0], fridge: [routineFridge, 1.4], watch: [routineWatch, 1.6], idle: [routineIdle, 2.2] };
 let lastAct = '', last2 = '';
 async function life() {
+  if (Q.get('script')) {            // guion fijo para el video en bucle: empieza y termina escribiendo en la PC
+    where.v = 'pc'; chair.position.set(SEATPOS.x, 0, SEATPOS.z); chair.rotation.y = Math.PI;
+    root.position.set(SEATPOS.x, 0, SEATPOS.z); root.rotation.y = Math.PI; lastYaw = Math.PI;
+    cur = { ...P0, ...SIT_PC }; tgt = { ...cur }; for (const k in vel) vel[k] = 0; typing = true; typeMode = 'keys';
+    await sleep(3);
+    await routineFridge(); await routineBed('sit'); await routineWatch(); await routineIdle();
+    await sitPC(); typing = true; typeMode = 'keys'; setPose(SIT_PC, 4);
+    globalThis.__done = true; return;
+  }
   if (Q.get('still')) { root.position.set(0, 0, 0.6); root.rotation.y = 0; setPose({}, 8); return; }
   root.position.set(-0.1, 0, 0.45); root.rotation.y = 2.4;
   await sleep(0.2);
