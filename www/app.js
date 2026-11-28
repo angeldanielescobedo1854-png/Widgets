@@ -101,34 +101,40 @@ const matSlab = M(0x7a7e88, 0.7);
 const WT = 0.12;
 
 // base tipo maqueta
-rbox(X1 - X0 + WT + 0.12, 0.16, Z1 - Z0 + WT + 0.12, 0.04, matSlab, (X0 - WT + X1 + 0.06) / 2, -0.08, (Z0 - WT + Z1 + 0.06) / 2);
+rbox(X1 - X0 + 2 * WT + 0.12, 0.16, Z1 - Z0 + WT + 0.12, 0.04, matSlab, 0, -0.08, (Z0 - WT + Z1 + 0.06) / 2);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), matFloor); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.001, 0); floor.receiveShadow = true; scene.add(floor);
 // paredes
-box(X1 - X0 + WT, H, WT, matWallR, (X0 - WT + X1) / 2, H / 2, Z0 - WT / 2);
+box(X1 - X0 + 2 * WT, H, WT, matWallR, 0, H / 2, Z0 - WT / 2);
 box(WT, H, Z1 - Z0, matWallL, X0 - WT / 2, H / 2, (Z0 + Z1) / 2);
+box(WT, H, Z1 - Z0, matWallL, X1 + WT / 2, H / 2, (Z0 + Z1) / 2);
 // remates superiores más claros
-box(X1 - X0 + WT, 0.03, WT + 0.02, M(0x8a8e98, 0.6), (X0 - WT + X1) / 2, H + 0.005, Z0 - WT / 2, scene, false);
+box(X1 - X0 + 2 * WT, 0.03, WT + 0.02, M(0x8a8e98, 0.6), 0, H + 0.005, Z0 - WT / 2, scene, false);
+box(WT + 0.02, 0.03, Z1 - Z0, M(0x8a8e98, 0.6), X1 + WT / 2, H + 0.005, (Z0 + Z1) / 2, scene, false);
 box(WT + 0.02, 0.03, Z1 - Z0, M(0x8a8e98, 0.6), X0 - WT / 2, H + 0.005, (Z0 + Z1) / 2, scene, false);
 // rodapiés
 box(X1 - X0, 0.06, 0.014, matBase, 0, 0.03, Z0 + 0.007, scene, false);
 box(0.014, 0.06, Z1 - Z0, matBase, X0 + 0.007, 0.03, 0, scene, false);
+box(0.014, 0.06, Z1 - Z0, matBase, X1 - 0.007, 0.03, 0, scene, false);
 
 // tiras LED (cerca del techo, esquina, detrás del escritorio, bajo cama)
 ledBar(X1 - X0 - 0.02, 0.014, 0.014, 0, H - 0.07, Z0 + 0.012, VI);
 ledBar(0.014, 0.014, Z1 - Z0 - 0.02, X0 + 0.012, H - 0.07, 0, CY);
 ledBar(0.014, H - 0.2, 0.014, X0 + 0.012, H / 2 - 0.02, Z0 + 0.012, BL);
+ledBar(0.014, 0.014, Z1 - Z0 - 0.02, X1 - 0.012, H - 0.07, 0, BL);
+ledBar(0.014, H - 0.2, 0.014, X1 - 0.012, H / 2 - 0.02, Z0 + 0.012, VI);
 let w1 = wash(X1 - X0, 0.7, VI, 0.38, TLIN); w1.position.set(0, H - 0.35, Z0 + 0.004); scene.add(w1);
 let w2 = wash(Z1 - Z0, 0.7, CY, 0.3, TLIN); w2.rotation.y = Math.PI / 2; w2.position.set(X0 + 0.004, H - 0.35, 0); scene.add(w2);
+{ const w4 = wash(Z1 - Z0, 0.7, BL, 0.3, TLIN); w4.rotation.y = -Math.PI / 2; w4.position.set(X1 - 0.004, H - 0.35, 0); scene.add(w4); }
 // brillo en el techo-borde (halo fino)
 let w3 = wash(X1 - X0, 0.18, VI, 0.4, TLIN); w3.position.set(0, H - 0.09, Z0 + 0.006); scene.add(w3);
 // sombras de contacto en los rincones (oclusión ambiental falsa)
-function wallAO(len, h, op, onL) {
+function wallAO(len, h, op, onL, onR) {
   const m = new THREE.MeshBasicMaterial({ map: TLIN, color: 0x000000, transparent: true, opacity: op, depthWrite: false, toneMapped: false }); m.userData.mergeOK = true;
   const o = new THREE.Mesh(new THREE.PlaneGeometry(len, h), m); o.rotation.z = Math.PI;
-  if (onL) { o.rotation.order = 'YXZ'; o.rotation.y = Math.PI / 2; o.position.set(X0 + 0.005, h / 2, 0); } else o.position.set(0, h / 2, Z0 + 0.005);
+  if (onR) { o.rotation.order = 'YXZ'; o.rotation.y = -Math.PI / 2; o.position.set(X1 - 0.005, h / 2, 0); } else if (onL) { o.rotation.order = 'YXZ'; o.rotation.y = Math.PI / 2; o.position.set(X0 + 0.005, h / 2, 0); } else o.position.set(0, h / 2, Z0 + 0.005);
   scene.add(o);
 }
-wallAO(Z1 - Z0, 0.5, 0.55, true); wallAO(X1 - X0, 0.5, 0.55, false);
+wallAO(Z1 - Z0, 0.5, 0.55, true); wallAO(Z1 - Z0, 0.5, 0.55, false, true); wallAO(X1 - X0, 0.5, 0.55, false);
 { // esquina vertical
   const m = new THREE.MeshBasicMaterial({ map: TLIN, color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }); m.userData.mergeOK = true;
   const o = new THREE.Mesh(new THREE.PlaneGeometry(0.5, H), m); o.rotation.z = Math.PI / 2; o.position.set(X0 + 0.25, H / 2, Z0 + 0.006); scene.add(o);
@@ -272,8 +278,8 @@ blob(BX1 - BX0 + 0.2, BZ1 - BZ0 + 0.2, bcx, (BZ0 + BZ1) / 2, 0.55);
 /* ============================================================
    PROYECTOR frente a la cama + pantalla proyectada en la pared
    ============================================================ */
-const PRJ = new THREE.Vector3(1.23, 0.95, 0.62);
-const prG = grp(PRJ.x, 0, PRJ.z);
+const PRJ = new THREE.Vector3(0.6, 0.95, 0.62);
+const prG = grp(PRJ.x, 0, PRJ.z); prG.rotation.y = -0.23;
 cyl(0.1, 0.11, 0.015, M(0x15161a, 0.4, 0.6), 0, 0.0075, 0, prG, 20);
 cyl(0.009, 0.009, PRJ.y - 0.07, M(0x15161a, 0.4, 0.6), 0, (PRJ.y - 0.07) / 2, 0, prG, 10);
 rbox(0.15, 0.07, 0.11, 0.02, M(0xd7d9df, 0.4, 0.2), 0, PRJ.y - 0.01, 0, prG);
@@ -340,9 +346,9 @@ function updateDust(t) {
    LUCES
    ============================================================ */
 scene.add(new THREE.HemisphereLight(0xc4c8d8, 0x4a4c58, 1.6));
-const key = new THREE.DirectionalLight(0xeef0ff, 1.7); key.position.set(2.6, 3.6, 3.2); key.target.position.set(0, 0.3, 0); scene.add(key, key.target);
+const key = new THREE.DirectionalLight(0xeef0ff, 1.7); key.position.set(1.4, 3.6, 3.4); key.target.position.set(0, 0.3, 0); scene.add(key, key.target);
 key.castShadow = true; key.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.012; key.shadow.radius = 4;
-Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 2.4, bottom: -2, near: 0.5, far: 9 });
+Object.assign(key.shadow.camera, { left: -2.8, right: 2.8, top: 2.4, bottom: -2.2, near: 0.5, far: 9 });
 const topLight = new THREE.PointLight(0x8b6dff, 1.6, 5.5, 1.6); topLight.position.set(-0.6, H - 0.2, -0.6); scene.add(topLight);
 const cyanLight = new THREE.PointLight(0x35c8ff, 1.0, 5, 1.6); cyanLight.position.set(-1.35, H - 0.25, 0.7); scene.add(cyanLight);
 const monLight = new THREE.PointLight(0x7aa2ff, 1.4, 1.8, 2); monLight.position.set(-0.98, 0.78, -0.95); scene.add(monLight);
@@ -434,8 +440,10 @@ function applyPose(dt, t) {
   hips.position.y = LEG + cur.hy + Math.abs(sw) * 0.014 * A;
   torso.rotation.x = cur.tl + br; torso.rotation.y = cur.tt + sw * 0.08 * A; torso.scale.y = 1 + br * 0.8;
   head.rotation.x = cur.hx - br * 0.5; head.rotation.y = cur.hw; head.rotation.z = Math.sin(t * 0.5) * 0.015;
+  head.rotation.y += Math.sin(t * 0.9) * 0.07 + Math.sin(t * 2.1 + 1) * 0.035; head.rotation.x += Math.sin(t * 1.3) * 0.03;
+  torso.rotation.y += Math.sin(t * 0.7 + 2) * 0.04; torso.rotation.z = Math.sin(t * 0.8) * 0.02;
   const ty = typing ? 1 : 0;
-  AL.sh.rotation.set(cur.ls + sw * 0.55 * A, 0, cur.lz + br * 2); AR.sh.rotation.set(cur.rs - sw * 0.55 * A, 0, cur.rz - br * 2);
+  AL.sh.rotation.set(cur.ls + sw * 0.55 * A + Math.sin(t * 1.1) * 0.04, 0, cur.lz + br * 2); AR.sh.rotation.set(cur.rs - sw * 0.55 * A + Math.sin(t * 1.4 + 1) * 0.04, 0, cur.rz - br * 2);
   AL.el.rotation.x = cur.le - Math.max(0, -sw) * 0.35 * A + ty * Math.sin(tclock * 17) * 0.05; AR.el.rotation.x = cur.re - Math.max(0, sw) * 0.35 * A + ty * Math.sin(tclock * 21 + 1) * 0.05;
   LL.hp.rotation.x = cur.lh - sw * 0.6 * A; LR.hp.rotation.x = cur.rh + sw * 0.6 * A;
   LR.kn.rotation.x = cur.rk + (sw > 0 ? Math.max(0, cs) * 0.9 : 0) * A;
@@ -451,7 +459,7 @@ const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const tween = (dur, fn) => new Promise(r => tweens.push({ t: 0, dur, fn, r }));
 let mover = null;
-const walkTo = (x, z, spd = 0.55) => new Promise(r => { mover = { x, z, spd, r }; });
+const walkTo = (x, z, spd = 1.4) => new Promise(r => { mover = { x, z, spd, r }; });
 function moveRoot(o, dur) {
   const x0 = root.position.x, z0 = root.position.z, y0 = root.rotation.y, dy = o.yaw !== undefined ? wrap(o.yaw - y0) : 0;
   const c = o.chair ? { x: chair.position.x, z: chair.position.z, y: chair.rotation.y, dy: wrap(o.chair.yaw - chair.rotation.y) } : null;
@@ -485,28 +493,28 @@ function updateSim(dt) {
 /* ---------- poses ---------- */
 const SIT_PC = { hy: -0.225, tl: 0.1, hx: -0.12, ls: -0.45, le: -1.3, lz: 0.1, rs: -0.45, re: -1.3, rz: -0.1, lh: -1.5, lk: 1.5, rh: -1.5, rk: 1.5 };
 const where = { v: 'floor' };
-const SPOTS = { deskSide: [-0.55, -0.5], fridge: [-0.2, -0.78], bedSide: [0.7, -0.42], rug: [-0.1, 0.4], watch: [0.3, 0.45] };
+const SPOTS = { deskSide: [-0.55, -0.5], fridge: [-0.2, -0.78], bedSide: [0.7, -0.42], rug: [-0.1, 0.4], watch: [-0.25, 0.5] };
 const SEATPOS = { x: -0.98, z: -0.8 };
 let holdingCan = false;
 
 async function sitPC() {
   await walkTo(...SPOTS.deskSide);
-  await turnTo(-Math.PI / 2, 0.6);
-  setPose({ ...SIT_PC, tl: 0.02 }, 5);
-  await moveRoot({ x: SEATPOS.x + 0.0, z: SEATPOS.z, yaw: Math.PI, chair: { x: SEATPOS.x, z: SEATPOS.z, yaw: Math.PI } }, 1.3);
+  await turnTo(-Math.PI / 2, 0.4);
+  setPose({ ...SIT_PC, tl: 0.02 }, 6);
+  await moveRoot({ x: SEATPOS.x + 0.0, z: SEATPOS.z, yaw: Math.PI, chair: { x: SEATPOS.x, z: SEATPOS.z, yaw: Math.PI } }, 0.55);
   where.v = 'pc'; setPose(SIT_PC, 4);
 }
 async function leavePC() {
-  setPose({ ...SIT_PC, tl: 0.15 }, 5); await sleep(0.3);
+  setPose({ ...SIT_PC, tl: 0.15 }, 7); await sleep(0.15);
   const ya = wrap(-Math.PI / 2);
-  await moveRoot({ x: SPOTS.deskSide[0], z: SPOTS.deskSide[1], yaw: ya, chair: { x: CHAIR_IDLE.x, z: CHAIR_IDLE.z, yaw: CHAIR_IDLE.yaw + rnd(-0.4, 0.4) } }, 1.2);
-  setPose({}, 5); where.v = 'floor'; await sleep(0.2);
+  await moveRoot({ x: SPOTS.deskSide[0], z: SPOTS.deskSide[1], yaw: ya, chair: { x: CHAIR_IDLE.x, z: CHAIR_IDLE.z, yaw: CHAIR_IDLE.yaw + rnd(-0.4, 0.4) } }, 0.55);
+  setPose({}, 6); where.v = 'floor'; await sleep(0.05);
 }
 async function routinePC() {
   if (where.v !== 'pc') await sitPC();
-  const total = rnd(14, 34); let el = 0;
+  const total = rnd(1.5, 3); let el = 0;
   while (el < total) {
-    const r = Math.random(), d = rnd(2.5, 5); el += d;
+    const r = Math.random(), d = rnd(0.9, 1.5); el += d;
     if (r < 0.65) { typing = true; setPose({ ...SIT_PC, hx: -0.1 + rnd(-0.05, 0.05), tl: 0.08 + rnd(0, 0.06) }, 4); }
     else if (r < 0.8) { typing = false; setPose({ ...SIT_PC, tl: -0.18, hx: -0.05, ls: -0.15, le: -2.6, lz: 0.9, rs: -0.15, re: -2.6, rz: -0.9 }, 3); }   // estirarse hacia atrás con las manos en la nuca
     else if (r < 0.9) { typing = false; setPose({ ...SIT_PC, hw: rnd(-0.5, 0.5), tl: -0.05, hx: 0.05, ls: -0.2, le: -0.9, rs: -0.35 }, 3); }
@@ -520,20 +528,20 @@ async function routinePC() {
 async function routineFridge() {
   if (where.v === 'pc') await leavePC();
   await walkTo(...SPOTS.fridge);
-  await turnTo(Math.PI, 0.6);
-  setPose({ ls: -0.2, rs: -0.5, re: -0.9, hx: 0.1 }, 5); await sleep(0.3);
+  await turnTo(Math.PI, 0.4);
+  setPose({ ls: -0.2, rs: -0.5, re: -0.9, hx: 0.1 }, 6); await sleep(0.05);
   fridgeLight.intensity = 0;
-  await tween(0.9, (e) => { door.rotation.y = e * 1.9; fridgeLight.intensity = e * 1.6; });
-  setPose({ tl: 0.12, hx: 0.25, rs: -1.15, re: -0.8, rz: -0.02, ls: -0.2 }, 5); await sleep(0.8);
+  await tween(0.45, (e) => { door.rotation.y = e * 1.9; fridgeLight.intensity = e * 1.6; });
+  setPose({ tl: 0.12, hx: 0.25, rs: -1.15, re: -0.8, rz: -0.02, ls: -0.2 }, 6); await sleep(0.5);
   can.visible = true; holdingCan = true; for (const c of fridge.children) { /* lata tomada */ }
-  await sleep(0.3);
-  setPose({ tl: 0.02, hx: 0.05, rs: -0.6, re: -1.0, ls: -0.1 }, 5); await sleep(0.4);
-  await tween(0.8, (e) => { door.rotation.y = 1.9 * (1 - e); fridgeLight.intensity = 1.6 * (1 - e); });
+  await sleep(0.15);
+  setPose({ tl: 0.02, hx: 0.05, rs: -0.6, re: -1.0, ls: -0.1 }, 6); await sleep(0.25);
+  await tween(0.45, (e) => { door.rotation.y = 1.9 * (1 - e); fridgeLight.intensity = 1.6 * (1 - e); });
   await turnTo(Math.PI - 0.5, 0.5);
-  const sips = 2 + (Math.random() * 2 | 0);
+  const sips = 1;
   for (let i = 0; i < sips; i++) {
-    setPose({ hx: -0.3, tl: -0.04, rs: -1.1, re: -2.4, rz: -0.12, ls: -0.05 }, 5); await sleep(1.1);
-    setPose({ hx: 0.0, rs: -0.7, re: -1.2 }, 5); await sleep(rnd(0.6, 1.2));
+    setPose({ hx: -0.3, tl: -0.04, rs: -1.1, re: -2.4, rz: -0.12, ls: -0.05 }, 6); await sleep(0.7);
+    setPose({ hx: 0.0, rs: -0.7, re: -1.2 }, 6); await sleep(0.15);
   }
   setPose({}, 4);
 }
@@ -541,37 +549,37 @@ async function routineFridge() {
 async function routineBed(mode) {
   if (where.v === 'pc') await leavePC();
   await walkTo(...SPOTS.bedSide);
-  await turnTo(Math.PI / 2, 0.6);
+  await turnTo(Math.PI / 2, 0.4);
   if (holdingCan) { holdingCan = false; can.visible = false; }
   setPose({ hy: -0.18, tl: 0.15, lh: -1.0, lk: 0.9, rh: -1.0, rk: 0.9 }, 5);
   const hipsZ = mode === 'lie' ? -0.3 : -0.13;
-  await moveRoot({ x: bcx + 0.0, z: -0.3, yaw: Math.PI / 2 }, 0.9);
+  await moveRoot({ x: bcx + 0.0, z: -0.3, yaw: Math.PI / 2 }, 0.5);
   const sitP = { hy: -0.19, tl: -0.1, hx: 0.0, ls: -0.25, le: -1.0, rs: -0.25, re: -1.0, lh: -1.48, lk: 0.1, rh: -1.45, rk: 0.1, lz: 0.12, rz: -0.12 };
   setPose(sitP, 4);
-  await moveRoot({ x: bcx, z: hipsZ, yaw: Math.PI }, 1.1); where.v = 'bed';
-  const total = rnd(14, 32); let el = 0;
+  await moveRoot({ x: bcx, z: hipsZ, yaw: Math.PI }, 0.6); where.v = 'bed';
+  const total = rnd(1.6, 3.2); let el = 0;
   while (el < total) {
-    const d = rnd(3, 7); el += d; const r = Math.random();
+    const d = rnd(0.9, 1.4); el += d; const r = Math.random();
     if (mode === 'lie') setPose({ hy: -0.2, tl: -1.22, hx: 0.85 + rnd(-0.1, 0.1), ls: -0.5, le: -1.7, lz: 0.35, rs: -1.4, re: -2.5, rz: -0.6, lh: -1.5, lk: 0.12, rh: -1.5, rk: 0.12, tt: rnd(-0.06, 0.06) }, 2.5);
     else if (r < 0.7) setPose({ ...sitP, hx: 0.0 + rnd(-0.06, 0.06) }, 3);
     else if (r < 0.85) setPose({ ...sitP, hx: -0.1, hw: rnd(-0.3, 0.3), ls: -1.2, le: -2.4, rs: -1.2, re: -2.4, lz: 0.6, rz: -0.6 }, 3);
     else setPose({ ...sitP, tl: 0.05, hx: 0.25, ls: -0.55, le: -1.9, rs: -0.55, re: -1.9, lz: 0.02, rz: -0.02 }, 3);
     await sleep(d);
   }
-  setPose({ ...sitP, tl: 0.3 }, 4); await sleep(0.4);
-  await moveRoot({ x: bcx, z: -0.3, yaw: Math.PI / 2 }, 0.8);
+  setPose({ ...sitP, tl: 0.3 }, 6); await sleep(0.2);
+  await moveRoot({ x: bcx, z: -0.3, yaw: Math.PI / 2 }, 0.45);
   setPose({ hy: -0.1, tl: 0.15, lh: -0.5, lk: 0.5, rh: -0.5, rk: 0.5 }, 5);
-  await moveRoot({ x: SPOTS.bedSide[0], z: SPOTS.bedSide[1], yaw: Math.PI / 2 }, 0.9);
-  setPose({}, 5); where.v = 'floor'; await sleep(0.4);
+  await moveRoot({ x: SPOTS.bedSide[0], z: SPOTS.bedSide[1], yaw: Math.PI / 2 }, 0.5);
+  setPose({}, 6); where.v = 'floor'; await sleep(0.1);
 }
 
 async function routineWatch() {
   if (where.v === 'pc') await leavePC();
   await walkTo(...SPOTS.watch);
-  await turnTo(faceYaw(SCR.cx, SCR.z), 0.8);
-  const total = rnd(10, 24); let el = 0;
+  await turnTo(faceYaw(SCR.cx, SCR.z), 0.5);
+  const total = rnd(1.6, 2.8); let el = 0;
   while (el < total) {
-    const d = rnd(2.5, 5); el += d; const r = Math.random();
+    const d = rnd(1.0, 1.6); el += d; const r = Math.random();
     if (r < 0.5) setPose({ hx: -0.06, hw: rnd(-0.08, 0.08) }, 3);
     else if (r < 0.75) setPose({ hx: -0.05, ls: -0.5, le: -1.9, rs: -0.5, re: -1.9, lz: 0.0, rz: 0.0, tl: 0.02 }, 3);     // brazos cruzados
     else if (r < 0.9) setPose({ hx: 0.08, hw: rnd(-0.25, 0.25), lz: 0.15, rz: -0.15 }, 3);
@@ -583,32 +591,33 @@ async function routineWatch() {
 
 async function routineIdle() {
   if (where.v === 'pc') await leavePC();
-  const n = 1 + (Math.random() * 2 | 0);
+  const n = 1;
   for (let i = 0; i < n; i++) {
     await walkTo(rnd(-0.7, 0.55), rnd(0.0, 1.1), 0.5);
     const r = Math.random();
-    if (r < 0.4) { setPose({ ls: -3.0, rs: -3.0, lz: 0.25, rz: -0.25, tl: -0.12, hx: -0.3, le: -0.1, re: -0.1 }, 3); await sleep(rnd(1.4, 2.2)); setPose({}, 3); }
-    else if (r < 0.7) { for (let k = 0; k < 3; k++) { setPose({ hw: rnd(-0.8, 0.8), hx: rnd(-0.1, 0.15) }, 3); await sleep(rnd(0.7, 1.4)); } setPose({}, 3); }
-    else { setPose({ tt: 0.25, ls: -0.3, rs: 0.2, hw: -0.3 }, 3); await sleep(0.8); setPose({ tt: -0.25, ls: 0.2, rs: -0.3, hw: 0.3 }, 3); await sleep(0.8); setPose({}, 3); }
-    await sleep(rnd(0.5, 1.5));
+    if (r < 0.4) { setPose({ ls: -3.0, rs: -3.0, lz: 0.25, rz: -0.25, tl: -0.12, hx: -0.3, le: -0.1, re: -0.1 }, 3); await sleep(rnd(1.0, 1.5)); setPose({}, 3); }
+    else if (r < 0.7) { for (let k = 0; k < 3; k++) { setPose({ hw: rnd(-0.8, 0.8), hx: rnd(-0.1, 0.15) }, 3); await sleep(rnd(0.4, 0.8)); } setPose({}, 3); }
+    else { setPose({ tt: 0.25, ls: -0.3, rs: 0.2, hw: -0.3 }, 3); await sleep(0.5); setPose({ tt: -0.25, ls: 0.2, rs: -0.3, hw: 0.3 }, 3); await sleep(0.5); setPose({}, 3); }
+    await sleep(rnd(0.1, 0.4));
   }
 }
 
-const ACTS = { pc: [routinePC, 3], bedSit: [() => routineBed('sit'), 1.6], bedLie: [() => routineBed('lie'), 1.2], fridge: [routineFridge, 1.6], watch: [routineWatch, 1.6], idle: [routineIdle, 1.1] };
+async function routineFridgeRun() { await routineFridge(); await routinePC(); }
+const ACTS = { fridgeRun: [routineFridgeRun, 2.2], pc: [routinePC, 2.6], bedSit: [() => routineBed('sit'), 1.5], bedLie: [() => routineBed('lie'), 1.0], fridge: [routineFridge, 1.4], watch: [routineWatch, 1.6], idle: [routineIdle, 2.2] };
 let lastAct = '', last2 = '';
 async function life() {
   root.position.set(-0.1, 0, 0.45); root.rotation.y = 2.4;
-  await sleep(1.2);
+  await sleep(0.2);
   for (;;) {
     try {
       const names = Object.keys(ACTS).filter(k => k !== lastAct && k !== last2 || (k === 'pc' && lastAct !== 'pc' && last2 !== 'pc'));
       let tot = 0; for (const k of names) tot += ACTS[k][1]; let r = Math.random() * tot, pick = names[0];
       for (const k of names) { r -= ACTS[k][1]; if (r <= 0) { pick = k; break; } }
       if (Q.get('act') && !globalThis.__once) { pick = Q.get('act'); globalThis.__once = 1; }
-      last2 = lastAct; lastAct = pick;
+      last2 = lastAct; lastAct = pick; if (Q.get('debug')) (globalThis.__log ||= []).push(tsec.toFixed(1) + ' ' + pick);
       await ACTS[pick][0]();
       setPose({}, 4);
-      await sleep(rnd(0.8, 3));
+      await sleep(rnd(0.1, 0.5));
     } catch (e) { console.error(e); await sleep(1); }
   }
 }
@@ -617,14 +626,16 @@ globalThis.__room = { run: (n) => ACTS[n][0](), where };
 /* ============================================================
    CÁMARA ISOMÉTRICA FIJA (con ligera perspectiva)
    ============================================================ */
-const DIR = new THREE.Vector3(1, 0.88, 1).normalize();
-const PIV = new THREE.Vector3(-0.02, 0.62, -0.02);
+const DIR = new THREE.Vector3(0, 0.3, 1).normalize();   // cámara de frente: sin giro lateral
+const PIV = new THREE.Vector3(0, 0.8, -0.1);
 function fitCamera() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.clearViewOffset(); camera.updateProjectionMatrix();
+  camera.aspect = w / h; camera.clearViewOffset();
+  const pitch = camera.aspect < 0.85 ? 0.6 : 0.24; DIR.set(0, Math.sin(pitch), Math.cos(pitch));
+  camera.fov = camera.aspect < 0.85 ? 32 : 26; camera.updateProjectionMatrix();
   const v = new THREE.Vector3(); let R = 3, minx, maxx, miny, maxy;
-  const pts = []; for (const x of [X0 - WT, X1 + 0.06]) for (const y of [-0.16, H + 0.03]) for (const z of [Z0 - WT, Z1 + 0.06]) pts.push([x, y, z]);
+  const pts = []; for (const x of [X0 - WT, X1 + WT + 0.06]) for (const y of [-0.16, H + 0.03]) for (const z of [Z0 - WT, Z1 + 0.06]) pts.push([x, y, z]);
   for (; R < 40; R += 0.05) {
     camera.position.copy(PIV).addScaledVector(DIR, R); camera.lookAt(PIV); camera.updateMatrixWorld(true);
     minx = miny = 9; maxx = maxy = -9;
@@ -698,3 +709,5 @@ requestAnimationFrame(frame);
 life();
 const ld = document.getElementById('loader'); setTimeout(() => ld && ld.classList.add('hide'), 300);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+if (Q.get('debug')) setInterval(() => { let p = document.getElementById('dbg'); if (!p) { p = document.createElement('pre'); p.id = 'dbg'; p.style.display = 'none'; document.body.appendChild(p); } p.textContent = (globalThis.__log || []).join('\n'); }, 300);
