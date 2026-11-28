@@ -140,6 +140,27 @@ wallAO(Z1 - Z0, 0.5, 0.55, true); wallAO(Z1 - Z0, 0.5, 0.55, false, true); wallA
   const o = new THREE.Mesh(new THREE.PlaneGeometry(0.5, H), m); o.rotation.z = Math.PI / 2; o.position.set(X0 + 0.25, H / 2, Z0 + 0.006); scene.add(o);
 }
 
+/* ---------- techo ---------- */
+{
+  const ceil = box(X1 - X0 + 2 * WT, 0.06, Z1 - Z0 + WT, M(0x2a2c33, 0.85, 0, { map: wallTex('#555863') }), 0, H + 0.03, (Z0 - WT + Z1) / 2, scene, false);
+  ceil.receiveShadow = true;
+  box(X1 - X0 + 2 * WT, 0.03, 0.03, M(0x8a8e98, 0.6), 0, H + 0.045, Z1 - 0.015, scene, false);           // canto frontal claro
+  // luces empotradas
+  for (const [x, z] of [[-0.95, -0.4], [0.0, 0.1], [0.95, -0.4]]) {
+    cyl(0.07, 0.07, 0.012, M(0x15161a, 0.4, 0.6), x, H - 0.004, z, scene, 20).castShadow = false;
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.05, 20), emi(0xe6ecff, 1.5)); d.rotation.x = Math.PI / 2; d.position.set(x, H - 0.011, z); scene.add(d);
+    const h = wash(0.32, 0.32, 0xc9d4ff, 0.35, TRAD); h.rotation.x = Math.PI / 2; h.position.set(x, H - 0.012, z); scene.add(h);
+    floorGlow(0.9, 0.9, x, z, 0x9fb0ff, 0.12);
+  }
+  // LED violeta / cian en los bordes interiores del techo
+  ledBar(X1 - X0 - 0.1, 0.012, 0.012, 0, H - 0.012, Z0 + 0.06, CY);
+  ledBar(0.012, 0.012, Z1 - Z0 - 0.15, X0 + 0.06, H - 0.012, 0.05, VI);
+  ledBar(0.012, 0.012, Z1 - Z0 - 0.15, X1 - 0.06, H - 0.012, 0.05, CY);
+  for (const [w, d, x, z, c] of [[X1 - X0, 0.5, 0, Z0 + 0.25, CY], [0.5, Z1 - Z0, X0 + 0.25, 0, VI], [0.5, Z1 - Z0, X1 - 0.25, 0, CY]]) {
+    const g = wash(w, d, c, 0.22, TRAD); g.rotation.x = Math.PI / 2; g.position.set(x, H - 0.013, z); scene.add(g);
+  }
+}
+
 /* ============================================================
    ESCRITORIO (esquina)
    ============================================================ */
@@ -193,6 +214,24 @@ cyl(0.007, 0.007, 0.14, M(0x15161a, 0.4, 0.5), -1.5, DESK + 0.07, -1.35, deskG);
 // mini bocina inteligente con aro LED
 cyl(0.03, 0.03, 0.07, M(0x1d1e24, 0.8), -0.46, DESK + 0.035, -1.02, deskG, 16);
 { const r = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 20), emi(CY, 1.4)); r.rotation.x = Math.PI / 2; r.position.set(-0.46, DESK + 0.071, -1.02); deskG.add(r); }
+
+// lámpara RGB moderna (aro de luz sobre base)
+{
+  const lx = -1.47, lz = -1.07;
+  cyl(0.035, 0.04, 0.012, M(0x15161a, 0.35, 0.6), lx, DESK + 0.006, lz, deskG, 20);
+  cyl(0.006, 0.006, 0.1, M(0x15161a, 0.35, 0.6), lx, DESK + 0.06, lz, deskG, 8);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.007, 8, 32), emi(VI, 1.8)); ring.position.set(lx, DESK + 0.16, lz); ring.rotation.y = 0.6; deskG.add(ring);
+  const rg = wash(0.3, 0.3, VI, 0.35, TRAD); rg.position.set(lx, DESK + 0.16, lz + 0.01); rg.rotation.y = 0.6; deskG.add(rg);
+  floorGlow(0.4, 0.3, lx + 0.05, lz, VI, 0.0);
+}
+// altavoz de escritorio
+{
+  const sx = -1.3, sz = -1.38;
+  rbox(0.075, 0.13, 0.075, 0.01, M(0x1b1c22, 0.6, 0.1), sx, DESK + 0.065, sz, deskG);
+  cyl(0.026, 0.026, 0.006, M(0x0b0b0e, 0.5), sx, DESK + 0.05, sz + 0.038, deskG, 16).rotation.x = Math.PI / 2;
+  cyl(0.013, 0.013, 0.006, M(0x0b0b0e, 0.5), sx, DESK + 0.1, sz + 0.038, deskG, 12).rotation.x = Math.PI / 2;
+  box(0.04, 0.003, 0.003, emi(CY, 1.6), sx, DESK + 0.01, sz + 0.039, deskG, false);
+}
 
 // gabinete PC con RGB
 const pcG = grp(-0.6, DESK, -1.22, deskG);
@@ -273,6 +312,27 @@ for (const s of [-1, 1]) { const p = rbox(0.26, 0.07, 0.17, 0.035, M(0xd3d5dc, 0
 rbox(BX1 - BX0 + 0.04, 0.3, 0.04, 0.015, M(0x23252c, 0.55, 0.2), bcx, 0.21, BZ1 + 0.03, bedG);
 ledBar(BX1 - BX0 - 0.1, 0.01, 0.01, bcx, 0.045, BZ1 + 0.045, CY, bedG);
 floorGlow(BX1 - BX0 + 0.5, BZ1 - BZ0 + 0.5, bcx - 0.1, (BZ0 + BZ1) / 2, CY, 0.4);
+// LED detrás de la cabecera
+ledBar(BX1 - BX0 - 0.06, 0.01, 0.01, bcx, 0.355, BZ1 + 0.055, VI, bedG);
+floorGlow(BX1 - BX0 + 0.4, 0.5, bcx, BZ1 + 0.2, VI, 0.45);
+// mesita de noche minimalista
+{
+  const nx = 0.69, nz = -0.06, nw = 0.26, nd = 0.26, nh = 0.3;
+  rbox(nw, 0.025, nd, 0.008, M(0x2d2f37, 0.4, 0.15), nx, nh - 0.0125, nz);
+  rbox(nw - 0.02, 0.16, nd - 0.02, 0.008, M(0x1a1b21, 0.55, 0.2), nx, nh - 0.105, nz);
+  box(nw - 0.06, 0.004, 0.003, M(0xc9ccd4, 0.25, 0.9), nx + 0.0, nh - 0.1, nz - nd / 2 + 0.008, scene, false);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.016, nh - 0.19, 0.016, M(0x15161a, 0.5, 0.6), nx + x * (nw / 2 - 0.02), (nh - 0.19) / 2, nz + z * (nd / 2 - 0.02));
+  box(0.18, 0.006, 0.006, emi(CY, 1.4), nx, 0.1, nz - nd / 2 + 0.01, scene, false);
+  blob(0.4, 0.4, nx, nz, 0.5);
+  // control de videojuegos
+  const cg = grp(nx + 0.01, nh + 0.012, nz + 0.01); cg.rotation.y = 0.5;
+  const cm = M(0xe8e9ee, 0.45);
+  rbox(0.09, 0.018, 0.045, 0.009, cm, 0, 0, 0, cg);
+  for (const s_ of [-1, 1]) { const g_ = sph(0.02, cm, s_ * 0.038, -0.002, -0.018, cg, 1, 0.7, 1.4, 10); g_.rotation.y = s_ * 0.3; }
+  for (const s_ of [-1, 1]) cyl(0.007, 0.007, 0.008, M(0x1b1c22, 0.5), s_ * 0.016, 0.012, -0.004, cg, 10);
+  for (const [x, z, c] of [[0.03, 0.006, 0x35e0ff], [0.036, -0.002, 0x8b5cf6], [0.024, -0.002, 0x4f7cff]]) sph(0.004, emi(c, 1.2), x, 0.01, z, cg, 1, 1, 1, 6);
+  box(0.012, 0.002, 0.006, emi(VI, 1.6), 0, 0.01, 0.012, cg, false);
+}
 blob(BX1 - BX0 + 0.2, BZ1 - BZ0 + 0.2, bcx, (BZ0 + BZ1) / 2, 0.55);
 
 /* ============================================================
@@ -323,6 +383,28 @@ function updateDust(t) {
     dustPos[i * 3] = o[0] + wx * u + rx * 0.9; dustPos[i * 3 + 1] = o[1] + wy * u + ry * 0.7 + Math.sin(t + d.a) * 0.01; dustPos[i * 3 + 2] = o[2] + wz * u;
   });
   dustGeo.attributes.position.needsUpdate = true;
+}
+
+/* ---------- reloj digital ---------- */
+const clkCv = document.createElement('canvas'); clkCv.width = 256; clkCv.height = 96; const cctx = clkCv.getContext('2d');
+const clkTex = new THREE.CanvasTexture(clkCv); clkTex.colorSpace = THREE.SRGBColorSpace; clkTex.anisotropy = ANISO;
+let clkLast = '';
+function drawClock() {
+  const d = new Date(), txt = String(d.getHours()).padStart(2, '0') + (d.getSeconds() % 2 ? ' ' : ':') + String(d.getMinutes()).padStart(2, '0');
+  if (txt === clkLast) return; clkLast = txt;
+  const c = cctx; c.fillStyle = '#07080c'; c.fillRect(0, 0, 256, 96);
+  c.font = '700 64px "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(53,224,255,.12)'; c.fillText('88:88', 128, 50);
+  c.shadowColor = '#35e0ff'; c.shadowBlur = 14; c.fillStyle = '#7ff0ff'; c.fillText(txt, 128, 50); c.shadowBlur = 0;
+  clkTex.needsUpdate = true;
+}
+{
+  const cx = -0.13, cy = 1.25, cz = Z0;
+  rbox(0.3, 0.12, 0.035, 0.012, M(0x14151a, 0.35, 0.4), cx, cy, cz + 0.0175);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.1), new THREE.MeshBasicMaterial({ map: clkTex, toneMapped: false }));
+  face.position.set(cx, cy, cz + 0.036); face.userData.dyn = true; scene.add(face);
+  const g = wash(0.5, 0.26, CY, 0.18, TRAD); g.position.set(cx, cy, cz + 0.004); scene.add(g);
+  drawClock();
 }
 
 /* ============================================================
@@ -626,17 +708,18 @@ globalThis.__room = { run: (n) => ACTS[n][0](), where };
 /* ============================================================
    CÁMARA ISOMÉTRICA FIJA (con ligera perspectiva)
    ============================================================ */
-const DIR = new THREE.Vector3(0, 0.3, 1).normalize();   // cámara de frente: sin giro lateral
-const PIV = new THREE.Vector3(0, 0.8, -0.1);
+const DIR = new THREE.Vector3(0, 0.1, 1).normalize();   // cámara de frente, a la altura de los ojos
+const PIV = new THREE.Vector3(0, 0.78, -0.1);
+const EYE = 1.52;                                          // altura de la cámara: bajo el techo para verlo por dentro
 function fitCamera() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.clearViewOffset();
-  const pitch = camera.aspect < 0.85 ? 0.6 : 0.24; DIR.set(0, Math.sin(pitch), Math.cos(pitch));
-  camera.fov = camera.aspect < 0.85 ? 32 : 26; camera.updateProjectionMatrix();
+  camera.fov = camera.aspect < 0.85 ? 44 : 36; camera.updateProjectionMatrix();
   const v = new THREE.Vector3(); let R = 3, minx, maxx, miny, maxy;
-  const pts = []; for (const x of [X0 - WT, X1 + WT + 0.06]) for (const y of [-0.16, H + 0.03]) for (const z of [Z0 - WT, Z1 + 0.06]) pts.push([x, y, z]);
+  const pts = []; for (const x of [X0 - WT, X1 + WT + 0.06]) for (const y of [-0.16, H + 0.06]) for (const z of [Z0 - WT, Z1 + 0.06]) pts.push([x, y, z]);
   for (; R < 40; R += 0.05) {
+    const pitch = Math.asin(Math.min(0.9, (EYE - PIV.y) / R)); DIR.set(0, Math.sin(pitch), Math.cos(pitch));
     camera.position.copy(PIV).addScaledVector(DIR, R); camera.lookAt(PIV); camera.updateMatrixWorld(true);
     minx = miny = 9; maxx = maxy = -9;
     for (const p of pts) { v.set(...p).project(camera); minx = Math.min(minx, v.x); maxx = Math.max(maxx, v.x); miny = Math.min(miny, v.y); maxy = Math.max(maxy, v.y); }
@@ -696,7 +779,7 @@ function frame(now) {
   beamMat.opacity = 0.85 + Math.sin(tsec * 1.7) * 0.1;
   projMat.opacity = 0.95 + Math.sin(tsec * 6) * 0.04;
   fans.forEach((f, i) => { f.rotation.z += dt * (2.5 + i); });
-  updateDust(tsec);
+  updateDust(tsec); if ((frame.c = (frame.c || 0) + 1) % 30 === 0) drawClock();
   chairShadow.position.set(chair.position.x, 0.003, chair.position.z);
   renderer.render(scene, camera);
   const real = (now - (frame.p || now)) / 1000; frame.p = now;
