@@ -13,7 +13,7 @@ public class AjedrezWidget extends AppWidgetProvider {
     static final String ACTION_TAP = "com.angeldaniel.ajedrez3x3.TAP";
     static final String ACTION_RESET = "com.angeldaniel.ajedrez3x3.RESET";
     static final int[] CELLS = {R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5, R.id.c6, R.id.c7, R.id.c8};
-    static final String[] GLYPH = {"♜︎", "♞︎", "♝︎"}; // torre, caballo, alfil
+    static final int[] IMG = {R.drawable.pc_rook, R.drawable.pc_knight, R.drawable.pc_bishop}; // torre, caballo, alfil
     static final int[] START_C = {0, 1, 2};
     static final int[] START_R = {2, 2, 2};
 
