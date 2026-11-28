@@ -1,9 +1,7 @@
-# Dormitorio Gamer 3D
+# Mini Habitación 3D
 
-Cuarto gamer en 3D (Three.js) con una personita autónoma: juega en la PC, va al mini refri por una bebida, descansa o se acuesta en la cama y vuelve al setup.
+Habitación isométrica en 3D real (Three.js): setup gamer con RGB, mini refri, cama individual, proyector con haz de luz, alfombra de bola 8 y una personita que vive sola (se sienta en la PC, va al refri, se echa en la cama, mira la proyección).
 
-- `www/`: la escena (HTML + Three.js, funciona también como PWA).
+- `www/`: la escena (HTML + Three.js, también funciona como PWA).
 - `android/`: app Android (WebView) que empaqueta `www/`.
 - El workflow **Build APK** compila el APK y lo publica en *Releases → latest → Cuarto3D.apk*.
-
-Arrastra para rotar la cámara; doble toque para centrarla.
