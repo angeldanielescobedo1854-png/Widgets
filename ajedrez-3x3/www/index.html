@@ -13,8 +13,7 @@ h1{margin:0;font-size:18px;font-weight:600;letter-spacing:.12em;text-transform:u
 #board{position:relative;width:min(88vw,70vh,460px);aspect-ratio:1;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #000a,0 0 0 4px #23232d;touch-action:manipulation}
 .sq{position:absolute;width:33.3333%;height:33.3333%}
 .sq.l{background:#e8dcc4}.sq.d{background:#8a6a4f}
-.sq.sel{background:#7c5cff!important}
-.sq.hint::after{content:"";position:absolute;left:50%;top:50%;width:26%;height:26%;border-radius:50%;background:#7c5cffcc;transform:translate(-50%,-50%)}
+.sq.sel{background:#d9c46a!important}
 .pc{position:absolute;width:33.3333%;height:33.3333%;display:flex;align-items:center;justify-content:center;
   font-size:min(22vw,17vh,115px);line-height:1;color:#fff;-webkit-text-stroke:2px #111;
   text-shadow:0 4px 8px #0008;transition:left .22s cubic-bezier(.3,.8,.3,1),top .22s cubic-bezier(.3,.8,.3,1),transform .15s;pointer-events:none}
@@ -62,7 +61,6 @@ function render(){
   pieces.forEach(p=>p.el.classList.toggle('sel',p===sel));
   if(sel){
     sqs[sel.r*N+sel.c].classList.add('sel');
-    legal(sel).forEach(([c,r])=>sqs[r*N+c].classList.add('hint'));
   }
   cnt.textContent='Movimientos: '+moves;
 }
