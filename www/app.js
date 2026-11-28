@@ -61,6 +61,38 @@ function rod(a, b, r, m, p = scene, seg = 10) {
   const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), m));
   o.position.copy(A).add(B).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); p.add(o); return o;
 }
+function pillowGeo(w, h, d, wr = 0.006, seg = 12) {
+  const g = new THREE.BoxGeometry(w, h, d, seg, 3, seg), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const nx = x / (w / 2), nz = z / (d / 2);
+    const e = Math.min(1, Math.hypot(Math.pow(Math.abs(nx), 3), Math.pow(Math.abs(nz), 3)) ** (1 / 3)), k = Math.pow(Math.cos(e * Math.PI / 2), 0.55);
+    y *= 0.2 + 0.8 * k; y += Math.sign(y) * wr * Math.sin(nx * 5 + nz * 3) * k;
+    x *= 1 - 0.07 * nz * nz; z *= 1 - 0.07 * nx * nx; p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals(); return g;
+}
+function bendGeo(g, R) {             // curva una geometría alrededor de un eje vertical situado en z = R
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), th = x / R, rho = R - z; p.setX(i, rho * Math.sin(th)); p.setZ(i, R - rho * Math.cos(th)); }
+  g.computeVertexNormals(); return g;
+}
+function mergeGroup(g) {             // fusiona las mallas hijas por material, conservando las articulaciones
+  for (const c of g.children.slice()) if (!c.isMesh && c.children.length) mergeGroup(c);
+  const buckets = new Map(), rem = [];
+  for (const c of g.children.slice()) {
+    if (!c.isMesh || c.userData.dyn || Array.isArray(c.material) || c.material.transparent || c.children.length) continue;
+    c.updateMatrix();
+    const ge = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+    for (const n of Object.keys(ge.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') ge.deleteAttribute(n);
+    if (!ge.attributes.uv || !ge.attributes.normal) { ge.dispose(); continue; }
+    ge.applyMatrix4(c.matrix);
+    const key = c.material.uuid + (c.castShadow ? 'c' : '') + (c.receiveShadow ? 'r' : '');
+    let b = buckets.get(key); if (!b) { b = { m: c.material, c: c.castShadow, r: c.receiveShadow, geos: [] }; buckets.set(key, b); }
+    b.geos.push(ge); rem.push(c);
+  }
+  for (const c of rem) g.remove(c);
+  for (const b of buckets.values()) { const ge = mergeGeometries(b.geos, false); if (!ge) continue; const m = new THREE.Mesh(ge, b.m); m.castShadow = b.c; m.receiveShadow = b.r; g.add(m); }
+}
 const grp = (x = 0, y = 0, z = 0, p = scene) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
 
 /* degradados reutilizables para brillos y sombras falsas */
@@ -95,6 +127,7 @@ const wallTex = (base) => ctex(256, 256, (g, w, h) => {
 const fabricBump = ctex(128, 128, (g, w, h) => { for (let i = 0; i < 3000; i++) { const v = Math.random() * 255 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [6, 6]);
 fabricBump.colorSpace = THREE.NoColorSpace;
 
+const METAL = M(0x1a1b20, 0.32, 0.8, { envMapIntensity: 1 }), CHROME = M(0xc9ccd4, 0.18, 0.95, { envMapIntensity: 1.2 }), RUBBER = M(0x0d0d10, 0.9), MATTE = M(0x1d1e24, 0.55, 0.05);
 /* ============================================================
    HABITACIÓN
    ============================================================ */
@@ -238,11 +271,20 @@ const SHY = 0.96;
 const deskG = grp(0, 0, 0);
 const dX0 = -1.58, dX1 = -0.38, dZ0 = -1.48, dZ1 = -0.93;
 const dcx = (dX0 + dX1) / 2, dcz = (dZ0 + dZ1) / 2, dw = dX1 - dX0, dd = dZ1 - dZ0;
-rbox(dw, 0.03, dd, 0.012, M(0x2d2f37, 0.28, 0.15, { envMapIntensity: 0.8 }), dcx, DESK - 0.015, dcz, deskG);
-rbox(dw - 0.02, 0.012, 0.02, 0.005, M(0x16171b, 0.6), dcx, DESK - 0.04, dZ1 - 0.06, deskG);
-for (const [x, z] of [[dX1 - 0.03, dZ1 - 0.03], [dX1 - 0.03, dZ0 + 0.03], [dX0 + 0.03, dZ1 - 0.03]]) box(0.022, DESK - 0.03, 0.022, M(0x15161a, 0.5, 0.6), x, (DESK - 0.03) / 2, z, deskG);
-box(0.02, 0.02, dd - 0.04, M(0x15161a, 0.5, 0.6), dX1 - 0.03, 0.1, dcz, deskG);
-box(0.02, 0.02, dd - 0.04, M(0x15161a, 0.5, 0.6), dX0 + 0.03, 0.1, dcz, deskG);
+rbox(dw, 0.036, dd, 0.014, M(0x2d2f37, 0.28, 0.15, { envMapIntensity: 0.8 }), dcx, DESK - 0.018, dcz, deskG);
+box(dw - 0.03, 0.008, 0.004, M(0x5a5e68, 0.35, 0.7), dcx, DESK - 0.018, dZ1 + 0.001, deskG, false);          // canto metálico
+rbox(dw - 0.14, 0.035, 0.016, 0.006, METAL, dcx, DESK - 0.055, dZ1 - 0.05, deskG);                           // faldón frontal
+for (const x of [dX0 + 0.045, dX1 - 0.045]) {
+  for (const z of [dZ1 - 0.06, dZ0 + 0.05]) { rbox(0.032, DESK - 0.06, 0.032, 0.007, METAL, x, (DESK - 0.06) / 2 + 0.024, z, deskG); }
+  rbox(0.038, 0.024, dd - 0.01, 0.008, METAL, x, 0.018, dcz, deskG);                                          // pie
+  for (const z of [dZ1 - 0.02, dZ0 + 0.02]) cyl(0.012, 0.014, 0.008, RUBBER, x, 0.004, z, deskG, 12);
+  rbox(0.03, 0.026, dd - 0.06, 0.006, METAL, x, DESK - 0.05, dcz, deskG);                                     // travesaño superior
+}
+rbox(dw - 0.12, 0.032, 0.026, 0.006, METAL, dcx, DESK - 0.052, dZ0 + 0.05, deskG);
+rbox(dw - 0.12, 0.02, 0.02, 0.006, METAL, dcx, 0.13, dZ0 + 0.05, deskG);
+// bandeja de cables
+box(0.5, 0.004, 0.08, METAL, -1.12, DESK - 0.13, dZ0 + 0.11, deskG); box(0.5, 0.05, 0.004, METAL, -1.12, DESK - 0.107, dZ0 + 0.15, deskG);
+for (let i = 0; i < 4; i++) rod([-1.3 + i * 0.1, DESK - 0.125, dZ0 + 0.1], [-1.28 + i * 0.1, DESK - 0.125, dZ0 + 0.13], 0.005, MATTE, deskG, 6);
 // LEDs: bajo el escritorio y tira detrás del monitor
 ledBar(dw - 0.1, 0.01, 0.01, dcx, DESK - 0.052, dZ1 - 0.02, VI, deskG);
 ledBar(dw - 0.1, 0.012, 0.012, dcx, DESK + 0.1, Z0 + 0.016, CY, deskG);
@@ -252,42 +294,79 @@ blob(dw + 0.1, 0.7, dcx, dcz, 0.55);
 
 // monitor ultrapanorámico curvo
 const monG = grp(-1.06, DESK, -1.3, deskG);
-box(0.1, 0.012, 0.09, M(0x111216, 0.4, 0.6), 0, 0.006, 0.0, monG);
-box(0.018, 0.1, 0.018, M(0x111216, 0.4, 0.6), 0, 0.06, -0.01, monG);
 const scrCv = document.createElement('canvas'); scrCv.width = 320; scrCv.height = 136; const sctx = scrCv.getContext('2d');
 const scrTex = new THREE.CanvasTexture(scrCv); scrTex.colorSpace = THREE.SRGBColorSpace; scrTex.anisotropy = ANISO;
 {
-  const R = 0.9, arc = 0.64 / R, seg = 18;
-  const g = new THREE.CylinderGeometry(R, R, 0.27, seg, 1, true, Math.PI - arc / 2, arc); // cara interior hacia el centro
-  const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) + R);
-  const bezel = sh(new THREE.Mesh(g, M(0x0b0b0e, 0.35, 0.3, { side: THREE.DoubleSide })));
-  // pantalla: mismo arco un poco más pequeño
-  const g2 = new THREE.CylinderGeometry(R - 0.002, R - 0.002, 0.25, seg, 1, true, Math.PI - (0.61 / R) / 2, 0.61 / R);
-  const p2 = g2.attributes.position; for (let i = 0; i < p2.count; i++) p2.setZ(i, p2.getZ(i) + R);
-  const uv = g2.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-  const screen = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: scrTex, side: THREE.DoubleSide, toneMapped: false })); screen.userData.dyn = true;
-  bezel.position.set(0, 0.2, 0); screen.position.set(0, 0.2, 0.001);
-  bezel.userData.dyn = true; monG.add(bezel, screen);
+  const R = 0.9;
+  const bez = sh(new THREE.Mesh(bendGeo(new THREE.BoxGeometry(0.626, 0.26, 0.01, 24, 1, 1), R), M(0x0b0b0e, 0.35, 0.3))); bez.position.y = 0.2; monG.add(bez);
+  const back = sh(new THREE.Mesh(bendGeo(new THREE.BoxGeometry(0.5, 0.2, 0.024, 20, 1, 1).translate(0, 0, -0.016), R), M(0x15161a, 0.5, 0.2))); back.position.y = 0.2; monG.add(back);
+  const scr = new THREE.Mesh(bendGeo(new THREE.PlaneGeometry(0.614, 0.244, 24, 1).translate(0, 0, 0.0055), R), new THREE.MeshBasicMaterial({ map: scrTex, toneMapped: false }));
+  scr.position.y = 0.203; scr.userData.dyn = true; monG.add(scr);
+  box(0.03, 0.003, 0.002, emi(VI, 1.6), 0, 0.075, 0.006, monG, false);              // logo de la barbilla
+  // brazo articulado con abrazadera
+  rbox(0.05, 0.03, 0.06, 0.008, METAL, -1.06, DESK + 0.015, -1.45, deskG);
+  rbox(0.05, 0.02, 0.06, 0.006, METAL, -1.06, DESK - 0.07, -1.45, deskG);
+  box(0.012, 0.09, 0.012, METAL, -1.06, DESK - 0.025, -1.477, deskG);
+  cyl(0.012, 0.012, 0.23, METAL, -1.06, DESK + 0.145, -1.455, deskG, 14);
+  cyl(0.016, 0.016, 0.02, CHROME, -1.06, DESK + 0.25, -1.455, deskG, 14);
+  rod([-1.06, DESK + 0.24, -1.455], [-1.06, DESK + 0.205, -1.345], 0.009, METAL, deskG);
+  sph(0.014, METAL, -1.06, DESK + 0.205, -1.345, deskG, 1, 1, 1, 10);
+  rbox(0.08, 0.08, 0.012, 0.006, METAL, -1.06, DESK + 0.2, -1.333, deskG);
 }
 // teclado, mouse, tapete
-rbox(0.62, 0.003, 0.26, 0.01, M(0x101116, 0.9), -0.98, DESK + 0.0015, -1.1, deskG);
-rbox(0.3, 0.012, 0.1, 0.004, M(0x1a1b20, 0.5), -1.0, DESK + 0.008, -1.07, deskG);
-{ const k = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.08), emi(VI, 0.7)); k.rotation.x = -Math.PI / 2; k.position.set(-1.0, DESK + 0.0145, -1.07); deskG.add(k);
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 14; c++) box(0.017, 0.005, 0.017, (r === 3 && (c < 2 || c > 11)) || (r === 0 && c === 0) ? M(0xd9dbe2, 0.4) : M(0x24262d, 0.5), -1.0 - 0.133 + c * 0.0205, DESK + 0.0165, -1.1 + r * 0.02, deskG, false);
-  box(0.12, 0.005, 0.017, M(0x24262d, 0.5), -1.0, DESK + 0.0165, -1.02, deskG, false); }
-rbox(0.036, 0.016, 0.06, 0.012, M(0x1a1b20, 0.4), -0.74, DESK + 0.011, -1.08, deskG);
-cyl(0.004, 0.004, 0.008, M(0x5a5e68, 0.4, 0.5), -0.74, DESK + 0.02, -1.097, deskG, 8).rotation.z = Math.PI / 2;
-box(0.032, 0.002, 0.03, emi(VI, 1.2), -0.74, DESK + 0.0035, -1.07, deskG, false);
-rbox(0.29, 0.012, 0.045, 0.012, M(0x26272e, 0.9, 0, { bumpMap: fabricBump, bumpScale: 0.4 }), -1.0, DESK + 0.008, -1.0, deskG);
-rod([-0.74, DESK + 0.006, -1.11], [-0.74, DESK + 0.006, -1.4], 0.002, M(0x0e0f12, 0.6), deskG, 6).castShadow = false;
-{ const g = wash(0.4, 0.2, VI, 0.4, TRAD); g.rotation.x = -Math.PI / 2; g.position.set(-1.0, DESK + 0.004, -1.07); deskG.add(g); }
-box(0.004, 0.004, 0.02, emi(CY), -0.74, DESK + 0.02, -1.1, deskG, false);
+rbox(0.62, 0.003, 0.26, 0.01, M(0x101116, 0.9, 0, { bumpMap: fabricBump, bumpScale: 0.2 }), -0.98, DESK + 0.0015, -1.1, deskG);
+{
+  const kx = -1.0, kz = -1.07, ky = DESK + 0.003;
+  rbox(0.305, 0.016, 0.11, 0.007, M(0x2a2c33, 0.3, 0.7, { envMapIntensity: 1 }), kx, ky + 0.008, kz, deskG);          // carcasa de aluminio
+  const ug = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.095), emi(VI, 0.55)); ug.rotation.x = -Math.PI / 2; ug.position.set(kx, ky + 0.0165, kz); deskG.add(ug);
+  const cap = M(0x24262d, 0.6), capW = M(0xdcdee4, 0.5), capA = M(0x6d4fe0, 0.55);
+  const rows = [[14, 0.0185], [14, 0.0185], [13, 0.0185], [12, 0.0185]];
+  rows.forEach(([n, u], r) => {
+    const z = kz - 0.04 + r * 0.02, x0 = kx - 0.135 + r * 0.004;
+    for (let c = 0; c < n; c++) {
+      const wide = (c === n - 1 && r > 0) ? 0.028 : 0.017, x = x0 + c * 0.0205 + (wide > 0.02 ? 0.005 : 0);
+      rbox(wide, 0.008, 0.017, 0.003, r === 0 && c === 0 ? capA : (c === n - 1 && r > 1) ? capW : cap, x, ky + 0.02 + r * 0.0006, z, deskG);
+    }
+  });
+  rbox(0.11, 0.008, 0.017, 0.003, cap, kx, ky + 0.021, kz + 0.042, deskG);
+  for (const dx of [-0.08, -0.06, 0.06, 0.08]) rbox(0.017, 0.008, 0.017, 0.003, cap, kx + dx, ky + 0.021, kz + 0.042, deskG);
+  cyl(0.007, 0.007, 0.009, CHROME, kx + 0.14, ky + 0.022, kz - 0.044, deskG, 14);
+  rod([kx - 0.1, ky + 0.008, kz - 0.056], [kx - 0.1, ky, -1.42], 0.0025, M(0x0e0f12, 0.6), deskG, 6).castShadow = false;
+  rbox(0.29, 0.012, 0.045, 0.012, M(0x26272e, 0.9, 0, { bumpMap: fabricBump, bumpScale: 0.4 }), kx, DESK + 0.008, -1.0, deskG);
+  const g = wash(0.4, 0.2, VI, 0.4, TRAD); g.rotation.x = -Math.PI / 2; g.position.set(kx, DESK + 0.004, kz); deskG.add(g);
+}
+{ // ratón ergonómico inalámbrico
+  const mg = grp(-0.74, DESK + 0.003, -1.075, deskG);
+  const shell = grp(0, 0, 0, mg); shell.scale.set(0.68, 0.55, 1.15);
+    const dome = sh(new THREE.Mesh(new THREE.SphereGeometry(0.03, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), M(0x1d1e24, 0.5))); shell.add(dome);
+  const rgb = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0022, 6, 28), emi(VI, 1.5)); rgb.rotation.x = Math.PI / 2; rgb.position.y = 0.001; shell.add(rgb);
+  box(0.0014, 0.004, 0.03, M(0x0b0b0e, 0.5), 0, 0.0158, -0.019, mg, false);
+  const wh = cyl(0.0045, 0.0045, 0.004, M(0x5a5e68, 0.4, 0.5), 0, 0.0165, -0.017, mg, 12); wh.rotation.z = Math.PI / 2;
+  for (const z of [-0.004, 0.006]) box(0.003, 0.004, 0.008, M(0x3a3d46, 0.4), 0.0205, 0.009, z, mg, false);
+  box(0.008, 0.001, 0.008, emi(CY, 1.2), 0, 0.0005, 0.024, mg, false);
+}
+// dongle inalámbrico en la PC; tapete con borde cosido
+box(0.012, 0.006, 0.02, M(0x1d1e24, 0.5), -0.5, DESK + 0.006, -1.44, deskG, false);
 // auriculares en soporte
-cyl(0.03, 0.035, 0.008, M(0x15161a, 0.4, 0.5), -1.5, DESK + 0.004, -1.06, deskG);
-cyl(0.007, 0.007, 0.14, M(0x15161a, 0.4, 0.5), -1.5, DESK + 0.07, -1.06, deskG);
-{ const h = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 8, 20, Math.PI), M(0x1b1c22, 0.5)); h.position.set(-1.5, DESK + 0.15, -1.06); sh(h); deskG.add(h);
-  cyl(0.026, 0.026, 0.02, M(0x1b1c22, 0.6), -1.545, DESK + 0.15, -1.06, deskG).rotation.z = Math.PI / 2;
-  cyl(0.026, 0.026, 0.02, M(0x1b1c22, 0.6), -1.455, DESK + 0.15, -1.06, deskG).rotation.z = Math.PI / 2; }
+{
+  const hx = -1.5, hz = -1.06;
+  cyl(0.04, 0.044, 0.012, METAL, hx, DESK + 0.006, hz, deskG, 24);
+  cyl(0.034, 0.034, 0.002, RUBBER, hx, DESK + 0.0125, hz, deskG, 24);
+  cyl(0.0065, 0.008, 0.165, METAL, hx, DESK + 0.095, hz, deskG, 12);
+  rbox(0.07, 0.012, 0.022, 0.006, M(0x2a2c33, 0.7), hx, DESK + 0.182, hz, deskG);
+  const hp = grp(hx, DESK + 0.19, hz, deskG);
+  const band = sh(new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.006, 8, 28, Math.PI), M(0x1b1c22, 0.45, 0.3))); band.position.y = -0.058; hp.add(band);
+  const pad = sh(new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.008, 8, 20, Math.PI * 0.62), M(0x3a3d45, 0.9, 0, { bumpMap: fabricBump, bumpScale: 0.5 }))); pad.position.y = -0.058; pad.rotation.z = Math.PI * 0.19; hp.add(pad);
+  for (const s_ of [-1, 1]) {
+    box(0.007, 0.03, 0.012, CHROME, s_ * 0.06, -0.072, 0, hp);
+    const yoke = sh(new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0045, 6, 14, Math.PI), METAL)); yoke.rotation.y = Math.PI / 2; yoke.position.set(s_ * 0.064, -0.112, 0); hp.add(yoke);
+    const cup = grp(s_ * 0.068, -0.118, 0, hp);
+    cyl(0.034, 0.037, 0.024, M(0x1b1c22, 0.4, 0.2), 0, 0, 0, cup, 24).rotation.z = Math.PI / 2;
+    const cush = sh(new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.011, 8, 22), M(0x2a2c33, 0.65))); cush.rotation.y = Math.PI / 2; cush.position.x = -s_ * 0.014; cup.add(cush);
+    cyl(0.025, 0.025, 0.004, M(0x2f3239, 0.3, 0.6), s_ * 0.013, 0, 0, cup, 20).rotation.z = Math.PI / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.002, 4, 24), emi(VI, 1.6)); ring.rotation.y = Math.PI / 2; ring.position.x = s_ * 0.0145; cup.add(ring);
+  }
+}
 // mini bocina inteligente con aro LED
 cyl(0.03, 0.03, 0.07, M(0x1d1e24, 0.8), -0.25, SHY + 0.047, Z0 + 0.07, scene, 16);
 { const r = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 20), emi(CY, 1.4)); r.rotation.x = Math.PI / 2; r.position.set(-0.25, SHY + 0.083, Z0 + 0.07); scene.add(r); }
@@ -314,9 +393,11 @@ const scr2Cv = document.createElement('canvas'); scr2Cv.width = 192; scr2Cv.heig
 const scr2Tex = new THREE.CanvasTexture(scr2Cv); scr2Tex.colorSpace = THREE.SRGBColorSpace;
 {
   const m2 = grp(-0.62, DESK, -1.3, deskG); m2.rotation.y = -0.32;
-  box(0.09, 0.01, 0.07, M(0x111216, 0.4, 0.6), 0, 0.005, 0, m2);
-  box(0.016, 0.09, 0.016, M(0x111216, 0.4, 0.6), 0, 0.05, -0.01, m2);
-  rbox(0.29, 0.18, 0.014, 0.006, M(0x0b0b0e, 0.35, 0.3), 0, 0.17, 0, m2);
+  const base = cyl(0.05, 0.055, 0.008, METAL, 0, 0.004, 0, m2, 28); base.scale.z = 0.7;
+  rbox(0.024, 0.11, 0.014, 0.006, METAL, 0, 0.06, -0.018, m2).rotation.x = 0.12;
+  rbox(0.07, 0.07, 0.016, 0.006, M(0x15161a, 0.5, 0.2), 0, 0.17, -0.014, m2);
+  rbox(0.283, 0.171, 0.01, 0.004, M(0x0b0b0e, 0.35, 0.3), 0, 0.17, 0, m2);
+  box(0.02, 0.002, 0.002, emi(CY, 1.6), 0, 0.087, 0.006, m2, false);
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.275, 0.163), new THREE.MeshBasicMaterial({ map: scr2Tex, toneMapped: false })); sc.position.set(0, 0.17, 0.0075); sc.userData.dyn = true; m2.add(sc);
 }
 // iluminación ambiental detrás de los monitores
@@ -344,15 +425,24 @@ rbox(0.3, 0.3, 0.15, 0.012, M(0x14151a, 0.35, 0.4), 0, 0.15, 0, pcG);
 {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshStandardMaterial({ color: 0x0a0c14, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.5 }));
   glass.position.set(0, 0.15, 0.0785); glass.userData.dyn = true; pcG.add(glass);
-  box(0.26, 0.012, 0.1, M(0x20222b, 0.4, 0.5), 0, 0.045, -0.005, pcG, false);
-  box(0.12, 0.07, 0.06, M(0x2a2c35, 0.5, 0.4), -0.05, 0.12, -0.02, pcG, false);
-  box(0.02, 0.1, 0.07, M(0x2a2c35, 0.5, 0.4), 0.06, 0.16, -0.01, pcG, false);
+  box(0.19, 0.05, 0.12, M(0x20222b, 0.4, 0.5), -0.04, 0.03, -0.005, pcG, false);                  // cubierta de la fuente
+  box(0.04, 0.004, 0.003, emi(CY, 1.2), -0.04, 0.05, 0.056, pcG, false);
+  box(0.18, 0.21, 0.004, M(0x14161c, 0.6, 0.2), -0.035, 0.17, -0.06, pcG, false);              // placa base
+  for (let i = 0; i < 5; i++) box(0.14, 0.002, 0.002, M(0x2d3340, 0.5, 0.5), -0.035, 0.1 + i * 0.035, -0.057, pcG, false);
+  const pump = cyl(0.024, 0.024, 0.022, M(0x1b1d25, 0.3, 0.6), -0.045, 0.2, -0.045, pcG, 20); pump.rotation.x = Math.PI / 2;
+  const pr = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.003, 6, 22), emi(CY, 1.8)); pr.position.set(-0.045, 0.2, -0.033); pcG.add(pr);
+  for (let i = 0; i < 4; i++) { box(0.006, 0.055, 0.022, M(0x23252c, 0.4, 0.5), 0.0 + i * 0.009, 0.2, -0.048, pcG, false); box(0.006, 0.006, 0.022, emi(i % 2 ? VI : CY, 1.4), 0.0 + i * 0.009, 0.23, -0.048, pcG, false); }
+  rbox(0.16, 0.035, 0.08, 0.005, M(0x23252c, 0.35, 0.6), -0.035, 0.11, -0.015, pcG);            // tarjeta gráfica
+  box(0.12, 0.004, 0.003, emi(VI, 1.6), -0.035, 0.11, 0.026, pcG, false);
+  box(0.2, 0.02, 0.1, M(0x1b1d25, 0.5, 0.4), -0.02, 0.282, -0.01, pcG, false);                  // radiador superior
+  rod([-0.06, 0.21, -0.04], [-0.07, 0.272, -0.02], 0.004, M(0x111216, 0.6), pcG, 6); rod([-0.03, 0.21, -0.04], [-0.02, 0.272, -0.02], 0.004, M(0x111216, 0.6), pcG, 6);
 }
 const fans = [];
-for (const [fx, fy] of [[-0.08, 0.1], [-0.08, 0.205], [0.075, 0.15]]) {
+for (const [fx, fy] of [[0.1, 0.075], [0.1, 0.152], [0.1, 0.229]]) {
   const f = grp(fx, fy, 0.0765, pcG); f.userData.dyn = true;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.037, 0.0035, 6, 24), emi(fx > 0 ? VI : CY, 1.6)); f.add(ring);
-  for (let i = 0; i < 7; i++) { const b = box(0.02, 0.05, 0.003, M(0x1b1d25, 0.5), 0, 0, 0, f, false); b.position.set(Math.sin(i / 7 * Math.PI * 2) * 0.016, Math.cos(i / 7 * Math.PI * 2) * 0.016, 0); b.rotation.z = -i / 7 * Math.PI * 2; b.scale.set(0.6, 0.55, 1); }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0035, 6, 24), emi(fy > 0.14 && fy < 0.16 ? CY : VI, 1.6)); f.add(ring);
+  for (let i = 0; i < 7; i++) { const b = box(0.02, 0.05, 0.003, M(0x1b1d25, 0.5), 0, 0, 0, f, false); b.position.set(Math.sin(i / 7 * Math.PI * 2) * 0.016, Math.cos(i / 7 * Math.PI * 2) * 0.016, 0); b.rotation.z = -i / 7 * Math.PI * 2; b.scale.set(0.55, 0.5, 1); }
+  cyl(0.007, 0.007, 0.006, M(0x2a2c33, 0.4, 0.5), 0, 0, 0, f, 10).rotation.x = Math.PI / 2;
   fans.push(f);
 }
 { const g = wash(0.34, 0.34, VI, 0.25, TRAD); g.position.set(0, 0.15, 0.1); g.userData.dyn = true; pcG.add(g); }
@@ -366,16 +456,42 @@ floorGlow(0.7, 0.6, -0.64, -1.05, VI, 0.4);
 /* ---------- silla gamer ---------- */
 const chair = new THREE.Group(); chair.userData.dyn = true; scene.add(chair);
 {
-  const cb = M(0x1a1b21, 0.7), ca = M(0x3b3e4a, 0.6), cv = M(0x6d4fe0, 0.6);
-  rbox(0.3, 0.05, 0.3, 0.02, cb, 0, SEAT - 0.025 - 0.0, 0.0, chair);
-  rbox(0.3, 0.36, 0.05, 0.02, cb, 0, SEAT + 0.2, -0.15, chair).rotation.x = -0.12;
-  rbox(0.18, 0.1, 0.05, 0.02, cb, 0, SEAT + 0.43, -0.17, chair).rotation.x = -0.12;
-  box(0.04, 0.3, 0.012, cv, 0.0, SEAT + 0.19, -0.122, chair, false).rotation.x = -0.12;
-  for (const s of [-1, 1]) { box(0.02, 0.014, 0.18, ca, s * 0.17, SEAT + 0.1, -0.02, chair); box(0.014, 0.09, 0.014, ca, s * 0.17, SEAT + 0.05, -0.08, chair); }
-  cyl(0.014, 0.014, 0.16, M(0x222328, 0.3, 0.8), 0, SEAT - 0.1, 0, chair, 10);
+  const fab = M(0x1c1d23, 0.85, 0, { bumpMap: fabricBump, bumpScale: 0.5 }), acc = M(0x6d4fe0, 0.8, 0, { bumpMap: fabricBump, bumpScale: 0.5 }), plast = M(0x24262d, 0.5, 0.05);
+  // cojín del asiento
+  const seat = sh(new THREE.Mesh(pillowGeo(0.32, 0.075, 0.31, 0.004), fab)); seat.position.set(0, SEAT - 0.032, 0.01); chair.add(seat);
+  for (const s_ of [-1, 1]) caps(0.02, 0.24, acc, s_ * 0.15, SEAT - 0.025, 0.01, chair).rotation.x = Math.PI / 2;
+  rbox(0.2, 0.026, 0.2, 0.006, plast, 0, SEAT - 0.08, 0, chair);
+  rod([0.09, SEAT - 0.085, 0.05], [0.15, SEAT - 0.1, 0.12], 0.005, plast, chair); sph(0.01, plast, 0.15, SEAT - 0.1, 0.12, chair, 1, 1, 1, 8);
+  // respaldo ergonómico curvado
+  const bg = new THREE.BoxGeometry(0.3, 0.44, 0.05, 12, 14, 2), bp = bg.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i); const ny = (y + 0.22) / 0.44;
+    x *= 1 - 0.3 * ny * ny + 0.08 * Math.max(0, 0.3 - ny);
+    z += 0.055 * Math.pow(x / 0.15, 2) + 0.018 * Math.exp(-Math.pow((ny - 0.25) / 0.12, 2));
+    bp.setXYZ(i, x, y, z);
+  }
+  bg.computeVertexNormals();
+  const back = sh(new THREE.Mesh(bg, fab)); back.position.set(0, SEAT + 0.25, -0.16); back.rotation.x = -0.12; chair.add(back);
+  const stripe = box(0.05, 0.34, 0.01, acc, 0, SEAT + 0.23, -0.13, chair, false); stripe.rotation.x = -0.12;
+  const shell = sh(new THREE.Mesh(bg.clone(), plast)); shell.position.set(0, SEAT + 0.25, -0.172); shell.rotation.x = -0.12; shell.scale.set(0.96, 0.97, 0.5); chair.add(shell);
+  const head = sh(new THREE.Mesh(pillowGeo(0.15, 0.045, 0.08, 0.004, 8), fab)); head.position.set(0, SEAT + 0.42, -0.135); head.rotation.x = Math.PI / 2 - 0.12; chair.add(head);
+  const lumb = sh(new THREE.Mesh(pillowGeo(0.16, 0.04, 0.08, 0.004, 8), fab)); lumb.position.set(0, SEAT + 0.12, -0.125); lumb.rotation.x = Math.PI / 2 - 0.12; chair.add(lumb);
+  // reposabrazos
+  for (const s_ of [-1, 1]) {
+    rbox(0.06, 0.014, 0.04, 0.005, plast, s_ * 0.15, SEAT - 0.075, -0.04, chair);
+    rbox(0.024, 0.15, 0.036, 0.008, plast, s_ * 0.178, SEAT + 0.005, -0.04, chair);
+    rbox(0.048, 0.022, 0.18, 0.01, M(0x2a2c33, 0.75), s_ * 0.178, SEAT + 0.09, -0.01, chair);
+  }
+  // pistón cromado
+  cyl(0.027, 0.03, 0.07, plast, 0, 0.115, 0, chair, 16);
+  cyl(0.014, 0.014, SEAT - 0.1 - 0.15, CHROME, 0, (SEAT - 0.1 + 0.15) / 2, 0, chair, 14);
+  // base de estrella con rodajas
+  cyl(0.035, 0.04, 0.03, plast, 0, 0.075, 0, chair, 16);
   for (let i = 0; i < 5; i++) {
-    const a = i / 5 * Math.PI * 2, arm = grp(0, 0.065, 0, chair); arm.rotation.y = a;
-    box(0.015, 0.014, 0.15, ca, 0, 0, 0.075, arm); sph(0.017, M(0x0d0d10, 0.6), 0, -0.03, 0.15, arm, 1, 1, 1, 8); box(0.01, 0.03, 0.01, ca, 0, -0.015, 0.15, arm, false);
+    const a = i / 5 * Math.PI * 2, arm = grp(0, 0, 0, chair); arm.rotation.y = a;
+    const ab = rbox(0.03, 0.022, 0.16, 0.008, plast, 0, 0.068, 0.085, arm); ab.rotation.x = 0.1;
+    rbox(0.018, 0.03, 0.022, 0.005, plast, 0, 0.047, 0.16, arm);
+    for (const w of [-1, 1]) { cyl(0.019, 0.019, 0.009, RUBBER, w * 0.011, 0.019, 0.168, arm, 14).rotation.z = Math.PI / 2; cyl(0.007, 0.007, 0.01, CHROME, w * 0.011, 0.019, 0.168, arm, 8).rotation.z = Math.PI / 2; }
   }
 }
 const CHAIR_IDLE = { x: -0.98, z: -0.46, yaw: Math.PI + 0.6 };
@@ -387,22 +503,36 @@ blob(0.7, 0.4, -0.98, -0.8, 0.0);
    MINI REFRIGERADOR (junto al escritorio)
    ============================================================ */
 const FX = -0.13, FZ = -1.28, FW = 0.42, FD = 0.4, FH = 0.62;
-const fridge = grp(FX, 0, FZ); const matFr = M(0x2b2e36, 0.35, 0.45), matFd = M(0x3a3e49, 0.3, 0.55);
-box(0.02, FH, FD, matFr, -FW / 2 + 0.01, FH / 2 + 0.02, 0, fridge); box(0.02, FH, FD, matFr, FW / 2 - 0.01, FH / 2 + 0.02, 0, fridge);
-box(FW, 0.02, FD, matFr, 0, FH + 0.01, 0, fridge); box(FW, 0.02, FD, matFr, 0, 0.03, 0, fridge); box(FW, FH, 0.02, M(0x9fd8ff, 0.9), 0, FH / 2 + 0.02, -FD / 2 + 0.01, fridge, false);
-box(FW - 0.04, 0.012, FD - 0.04, M(0xaed6ff, 0.2, 0, { transparent: true, opacity: 0.5 }), 0, 0.26, 0.0, fridge, false).userData.dyn = true;
-box(FW - 0.04, 0.012, FD - 0.04, M(0xaed6ff, 0.2, 0, { transparent: true, opacity: 0.5 }), 0, 0.44, 0.0, fridge, false).userData.dyn = true;
-for (const y of [0.05, 0.28, 0.46]) for (let i = 0; i < 4; i++) { const c = cyl(0.022, 0.022, 0.07, M([0x2f8cff, 0xc23a4a, 0xcfd3dc, 0x35e0ff][i], 0.35, 0.6), -0.12 + i * 0.075, y + 0.045 + 0.011, -0.05 + (i % 2) * 0.1, fridge, 14); c.castShadow = false; }
-box(0.3, 0.008, 0.008, emi(0xdff4ff, 2), 0, FH - 0.01, FD / 2 - 0.03, fridge, false).userData.dyn = true;
-for (const [x, z] of [[-0.17, -0.15], [0.17, -0.15], [-0.17, 0.15], [0.17, 0.15]]) box(0.03, 0.025, 0.03, M(0x0b0b0d, 0.8), x, 0.0125, z, fridge, false);
-// puerta con bisagra a la derecha
-const door = grp(FW / 2, 0.02, FD / 2, fridge); door.userData.dyn = true;
+const fridge = grp(FX, 0, FZ); const matFr = M(0x2a2d34, 0.26, 0.78, { envMapIntensity: 1.1 }), matFd = M(0x343841, 0.22, 0.82, { envMapIntensity: 1.2 });
+for (const s_ of [-1, 1]) rbox(0.026, FH + 0.02, FD, 0.009, matFr, s_ * (FW / 2 - 0.013), FH / 2 + 0.03, 0, fridge);
+rbox(FW, 0.03, FD, 0.01, matFr, 0, FH + 0.03, 0, fridge);
+box(FW - 0.02, 0.04, FD - 0.02, matFr, 0, 0.04, -0.01, fridge);
+box(FW, FH, 0.02, M(0x9fd8ff, 0.9), 0, FH / 2 + 0.03, -FD / 2 + 0.01, fridge, false);
+for (const s_ of [-1, 1]) box(0.004, FH - 0.05, FD - 0.05, M(0xdfe6ef, 0.6), s_ * (FW / 2 - 0.028), FH / 2 + 0.03, 0, fridge, false);
+box(FW - 0.06, FH - 0.05, 0.004, M(0xdfe6ef, 0.6), 0, FH / 2 + 0.03, -FD / 2 + 0.022, fridge, false);
+box(FW - 0.04, 0.012, FD - 0.04, M(0xaed6ff, 0.2, 0, { transparent: true, opacity: 0.5 }), 0, 0.27, 0.0, fridge, false).userData.dyn = true;
+box(FW - 0.04, 0.012, FD - 0.04, M(0xaed6ff, 0.2, 0, { transparent: true, opacity: 0.5 }), 0, 0.45, 0.0, fridge, false).userData.dyn = true;
+for (const y of [0.06, 0.29, 0.47]) for (let i = 0; i < 4; i++) { const c = cyl(0.022, 0.022, 0.07, M([0x2f8cff, 0xc23a4a, 0xcfd3dc, 0x35e0ff][i], 0.35, 0.6), -0.12 + i * 0.075, y + 0.045 + 0.011, -0.05 + (i % 2) * 0.1, fridge, 14); c.castShadow = false; }
+box(0.3, 0.008, 0.008, emi(0xdff4ff, 2), 0, FH - 0.0, FD / 2 - 0.03, fridge, false).userData.dyn = true;
+// rejilla superior, zócalo ventilado y patas niveladoras
+for (let i = 0; i < 7; i++) box(0.26, 0.003, 0.006, M(0x111216, 0.6), 0, FH + 0.046, -0.15 + i * 0.022, fridge, false);
+box(FW - 0.03, 0.03, 0.006, M(0x111215, 0.6, 0.3), 0, 0.035, FD / 2 + 0.003, fridge, false);
+for (let i = 0; i < 8; i++) box(0.03, 0.004, 0.004, M(0x050506, 0.8), -0.15 + i * 0.043, 0.035, FD / 2 + 0.007, fridge, false);
+for (const [x, z] of [[-0.17, -0.15], [0.17, -0.15], [-0.17, 0.15], [0.17, 0.15]]) cyl(0.014, 0.016, 0.02, RUBBER, x, 0.01, z, fridge, 10);
+// puerta (congelador + refrigerador) con bisagra a la derecha
+const door = grp(FW / 2, 0.06, FD / 2, fridge); door.userData.dyn = true;
 {
-  rbox(FW, FH, 0.025, 0.012, matFd, -FW / 2, FH / 2, 0.0125, door);
-  box(FW - 0.03, 0.004, 0.003, M(0x0c0d10, 0.5), -FW / 2, FH * 0.76, 0.027, door, false);
-  rbox(0.014, 0.28, 0.02, 0.006, M(0xc9ccd4, 0.25, 0.9), -FW + 0.045, FH * 0.5, 0.04, door);
-  rbox(0.012, 0.1, 0.018, 0.005, M(0xc9ccd4, 0.25, 0.9), -FW + 0.045, FH * 0.88, 0.036, door);
-  box(0.014, 0.006, 0.003, emi(CY, 1.8), -0.05, FH * 0.94, 0.028, door, false);
+  const DH = FH - 0.03, top = 0.16;
+  box(FW - 0.02, DH - 0.01, 0.012, M(0x0b0b0e, 0.9), -FW / 2, DH / 2, 0.006, door, false);                       // junta
+  rbox(FW - 0.004, top, 0.026, 0.01, matFd, -FW / 2, DH - top / 2, 0.019, door);                                  // congelador
+  rbox(FW - 0.004, DH - top - 0.008, 0.026, 0.01, matFd, -FW / 2, (DH - top - 0.008) / 2, 0.019, door);          // refrigerador
+  rbox(0.014, 0.3, 0.022, 0.006, CHROME, -FW + 0.04, (DH - top) * 0.55, 0.045, door);
+  for (const y of [0.02, 0.28]) box(0.01, 0.014, 0.02, CHROME, -FW + 0.04, (DH - top) * 0.55 - 0.15 + y + 0.0 + (y > 0.1 ? 0.0 : 0), 0.036, door, false);
+  rbox(0.08, 0.012, 0.02, 0.005, CHROME, -FW + 0.09, DH - top - 0.0, 0.043, door);
+  box(0.04, 0.012, 0.002, M(0x0b0b0e, 0.3), -0.07, DH - 0.035, 0.033, door, false);
+  box(0.03, 0.006, 0.0015, emi(CY, 1.6), -0.07, DH - 0.035, 0.0342, door, false);
+  box(0.045, 0.008, 0.002, M(0xc9ccd4, 0.3, 0.9), -FW / 2, 0.04, 0.033, door, false);                            // placa de marca
+  for (const y of [0.01, DH - 0.01]) box(0.02, 0.012, 0.03, METAL, -0.006, y, 0.012, door, false);              // bisagras
 }
 const fridgeLight = new THREE.PointLight(0xcfe9ff, 0, 1.6, 2); fridgeLight.position.set(FX, 0.45, FZ + 0.12); scene.add(fridgeLight);
 blob(0.6, 0.55, FX, FZ + 0.05, 0.6);
@@ -414,9 +544,14 @@ floorGlow(0.6, 0.45, FX, FZ + 0.3, CY, 0.4);
    ============================================================ */
 const BX0 = 0.88, BX1 = 1.58, BZ0 = -1.46, BZ1 = 0.06, bcx = (BX0 + BX1) / 2;
 const bedG = grp(0, 0, 0);
-rbox(BX1 - BX0, 0.14, BZ1 - BZ0, 0.02, M(0x1a1b21, 0.6, 0.2), bcx, 0.12, (BZ0 + BZ1) / 2, bedG);
+rbox(BX1 - BX0, 0.14, BZ1 - BZ0, 0.022, M(0x24262d, 0.38, 0.15, { envMapIntensity: 0.8 }), bcx, 0.12, (BZ0 + BZ1) / 2, bedG);
+box(0.004, 0.012, BZ1 - BZ0 - 0.06, M(0x5a5e68, 0.35, 0.7), BX0 - 0.001, 0.15, (BZ0 + BZ1) / 2, bedG, false);
+for (const [x, z] of [[BX0 + 0.04, BZ0 + 0.04], [BX0 + 0.04, BZ1 - 0.04], [BX1 - 0.04, BZ0 + 0.04], [BX1 - 0.04, BZ1 - 0.04]]) cyl(0.016, 0.02, 0.05, METAL, x, 0.025, z, bedG, 12);
 rbox(BX1 - BX0 + 0.04, 0.03, BZ1 - BZ0 + 0.04, 0.012, M(0x14151a, 0.5, 0.4), bcx, 0.055, (BZ0 + BZ1) / 2, bedG);
 rbox(BX1 - BX0 - 0.03, 0.09, BZ1 - BZ0 - 0.03, 0.04, M(0xb9bcc6, 0.95, 0, { bumpMap: fabricBump, bumpScale: 0.6 }), bcx, BEDH - 0.045, (BZ0 + BZ1) / 2, bedG);
+{ const pm = M(0x8e929e, 0.8), mw = BX1 - BX0 - 0.04, ml = BZ1 - BZ0 - 0.04;
+  for (const y of [BEDH - 0.004, BEDH - 0.086]) { rod([BX0 + 0.02, y, BZ0 + 0.03], [BX0 + 0.02, y, BZ1 - 0.03], 0.004, pm, bedG, 6); rod([BX0 + 0.04, y, BZ1 - 0.016], [BX1 - 0.04, y, BZ1 - 0.016], 0.004, pm, bedG, 6); }
+  rbox(mw + 0.01, 0.05, ml * 0.35, 0.025, M(0xcfd2da, 0.97, 0, { bumpMap: fabricBump, bumpScale: 0.5 }), bcx, BEDH - 0.02, BZ1 - ml * 0.175 - 0.02, bedG); }
 const matSheet = M(0x7c808c, 0.97, 0, { bumpMap: fabricBump, bumpScale: 0.8 });
 {
   const w = BX1 - BX0 + 0.04, L = 1.05, g = new THREE.BoxGeometry(w, 0.06, L, 30, 3, 40), p = g.attributes.position;
@@ -424,7 +559,7 @@ const matSheet = M(0x7c808c, 0.97, 0, { bumpMap: fabricBump, bumpScale: 0.8 });
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const nx = x / (w / 2), side = Math.abs(nx) > 0.98;
     const fold = 0.011 * Math.sin(z * 15 + Math.sin(x * 7) * 1.6) * (0.35 + 0.65 * nx * nx) + 0.006 * Math.sin(x * 23 + z * 4) + 0.008 * Math.sin(z * 5.3 + 1);
     if (y > 0) y += fold - 0.018 * Math.pow(nx, 6);
-    else if (side) { y -= 0.07 + 0.01 * Math.sin(z * 12); x *= 1.015; }
+    else if (side) { y -= 0.1 + 0.016 * Math.sin(z * 9 + 0.5) + 0.008 * Math.sin(z * 23); x *= 1.03 + 0.01 * Math.sin(z * 7); }
     if (side && y > -0.05) y += fold * 0.4;
     if (z < -L / 2 + 0.01 && y < 0) y -= 0.06;
     p.setXYZ(i, x, y, z);
@@ -434,8 +569,14 @@ const matSheet = M(0x7c808c, 0.97, 0, { bumpMap: fabricBump, bumpScale: 0.8 });
   duvet.position.set(bcx, BEDH + 0.005, BZ0 + L / 2 - 0.01); bedG.add(duvet);
 }
 rbox(BX1 - BX0 - 0.0, 0.03, 0.18, 0.015, M(0x8a8e9a, 0.97, 0, { bumpMap: fabricBump }), bcx, BEDH + 0.03, BZ0 + 1.0 + 0.1, bedG);
-for (const s of [-1, 1]) { const p = rbox(0.26, 0.07, 0.17, 0.035, M(0xd3d5dc, 0.95, 0, { bumpMap: fabricBump, bumpScale: 0.5 }), bcx + s * 0.16, BEDH + 0.04, BZ1 - 0.13, bedG); p.rotation.x = -0.12; p.rotation.y = s * 0.08; }
-rbox(BX1 - BX0 + 0.04, 0.3, 0.04, 0.015, M(0x23252c, 0.55, 0.2), bcx, 0.21, BZ1 + 0.03, bedG);
+for (const s of [-1, 1]) { const p = sh(new THREE.Mesh(pillowGeo(0.28, 0.1, 0.19, 0.003, 18), M(0xd3d5dc, 0.95, 0, { bumpMap: fabricBump, bumpScale: 0.5 }))); p.position.set(bcx + s * 0.165, BEDH + 0.045, BZ1 - 0.13); p.rotation.set(-0.18, s * 0.08, s * 0.03); bedG.add(p); }
+{ // cabecera tapizada con canales
+  const hw = BX1 - BX0 + 0.04, hz = BZ1 + 0.03;
+  rbox(hw, 0.3, 0.035, 0.015, M(0x23252c, 0.38, 0.2, { envMapIntensity: 0.8 }), bcx, 0.21, hz + 0.005, bedG);
+  for (let i = 0; i < 6; i++) caps(0.031, 0.14, M(0x454852, 0.95, 0, { bumpMap: fabricBump, bumpScale: 0.7 }), bcx - hw / 2 + 0.07 + i * (hw - 0.14) / 5, 0.235, hz - 0.016, bedG);
+  rbox(hw + 0.012, 0.02, 0.05, 0.008, METAL, bcx, 0.365, hz, bedG);
+  for (const s_ of [-1, 1]) rbox(0.02, 0.3, 0.05, 0.008, METAL, bcx + s_ * (hw / 2 + 0.004), 0.21, hz, bedG);
+}
 ledBar(BX1 - BX0 - 0.1, 0.01, 0.01, bcx, 0.045, BZ1 + 0.045, CY, bedG);
 floorGlow(BX1 - BX0 + 0.5, BZ1 - BZ0 + 0.5, bcx - 0.1, (BZ0 + BZ1) / 2, CY, 0.4);
 // LED detrás de la cabecera
@@ -448,7 +589,7 @@ floorGlow(BX1 - BX0 + 0.4, 0.5, bcx, BZ1 + 0.2, VI, 0.45);
   rbox(nw - 0.02, 0.18, nd - 0.02, 0.008, M(0x1a1b21, 0.55, 0.2), nx, nh - 0.115, nz);
   rbox(nw - 0.05, 0.075, 0.012, 0.004, M(0x23252c, 0.5, 0.2), nx, nh - 0.07, f - 0.008);
   rbox(nw - 0.05, 0.075, 0.012, 0.004, M(0x23252c, 0.5, 0.2), nx, nh - 0.155, f - 0.008);
-  for (const y of [nh - 0.07, nh - 0.155]) box(0.07, 0.006, 0.006, M(0xc9ccd4, 0.25, 0.9), nx, y + 0.02, f + 0.0, scene, false);
+  for (const y of [nh - 0.07, nh - 0.155]) { rbox(0.05, 0.008, 0.008, 0.003, CHROME, nx, y + 0.02, f + 0.003); box(nw - 0.05, 0.002, 0.002, M(0x0b0b0e, 0.8), nx, y - 0.039, f - 0.001, scene, false); }
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.016, nh - 0.205, 0.016, M(0x15161a, 0.5, 0.6), nx + x * (nw / 2 - 0.02), (nh - 0.205) / 2, nz + z * (nd / 2 - 0.02));
   box(0.2, 0.006, 0.006, emi(CY, 1.4), nx, 0.092, f - 0.012, scene, false);
   floorGlow(0.5, 0.45, nx, nz + 0.1, CY, 0.35);
@@ -527,14 +668,35 @@ blob(BX1 - BX0 + 0.2, BZ1 - BZ0 + 0.2, bcx, (BZ0 + BZ1) / 2, 0.55);
    PROYECTOR frente a la cama + pantalla proyectada en la pared
    ============================================================ */
 const PRJ = new THREE.Vector3(0.6, 0.95, 0.62);
-const prG = grp(PRJ.x, 0, PRJ.z); prG.rotation.y = -0.23;
-cyl(0.1, 0.11, 0.015, M(0x15161a, 0.4, 0.6), 0, 0.0075, 0, prG, 20);
-cyl(0.009, 0.009, PRJ.y - 0.07, M(0x15161a, 0.4, 0.6), 0, (PRJ.y - 0.07) / 2, 0, prG, 10);
-rbox(0.15, 0.07, 0.11, 0.02, M(0xd7d9df, 0.4, 0.2), 0, PRJ.y - 0.01, 0, prG);
-cyl(0.026, 0.026, 0.02, M(0x0b0b0e, 0.2, 0.6), 0, PRJ.y - 0.01, -0.06, prG, 16).rotation.x = Math.PI / 2;
-cyl(0.018, 0.018, 0.004, emi(0xbfd0ff, 2), 0, PRJ.y - 0.01, -0.072, prG, 16).rotation.x = Math.PI / 2;
-box(0.02, 0.004, 0.004, emi(CY, 2), 0.04, PRJ.y + 0.026, 0.0, prG, false);
-blob(0.3, 0.3, PRJ.x, PRJ.z, 0.5);
+const prG = grp(PRJ.x, 0, PRJ.z);
+prG.rotation.y = Math.atan2(-(1.1 - PRJ.x), -(Z0 - PRJ.z));
+let LENS;
+{
+  // trípode
+  const top = PRJ.y - 0.07;
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.5, fx = Math.sin(a) * 0.16, fz = Math.cos(a) * 0.16; rod([0, top - 0.28, 0], [fx, 0.01, fz], 0.007, METAL, prG); sph(0.011, RUBBER, fx, 0.008, fz, prG, 1, 0.7, 1, 8); }
+  cyl(0.013, 0.013, 0.06, METAL, 0, top - 0.29, 0, prG, 12);
+  cyl(0.009, 0.009, 0.3, CHROME, 0, top - 0.14, 0, prG, 10);
+  sph(0.018, METAL, 0, top + 0.01, 0, prG, 1, 1, 1, 12);
+  // cabezal inclinado hacia la pantalla
+  const ph = grp(0, PRJ.y - 0.01, 0, prG); ph.rotation.x = Math.atan2(1.02 - PRJ.y, Math.hypot(1.1 - PRJ.x, Z0 - PRJ.z));
+  rbox(0.06, 0.012, 0.05, 0.004, METAL, 0, -0.04, 0, ph);
+  rbox(0.165, 0.072, 0.125, 0.026, M(0xdcdee4, 0.38, 0.15), 0, 0, 0, ph);
+  rbox(0.12, 0.008, 0.085, 0.004, M(0x3a3d46, 0.45, 0.3), 0, 0.034, 0.008, ph);
+  for (const s_ of [-1, 1]) for (let i = 0; i < 5; i++) box(0.004, 0.005, 0.07, M(0x1b1c22, 0.6), s_ * 0.0825, -0.018 + i * 0.009, 0.01, ph, false);
+  for (let i = 0; i < 4; i++) box(0.09, 0.005, 0.004, M(0x1b1c22, 0.6), 0, -0.015 + i * 0.01, 0.063, ph, false);
+  rbox(0.13, 0.058, 0.006, 0.01, M(0x15161a, 0.4, 0.3), 0, 0, -0.061, ph);
+  const barrel = cyl(0.03, 0.033, 0.03, M(0x15161a, 0.3, 0.6), 0.028, -0.002, -0.072, ph, 22); barrel.rotation.x = Math.PI / 2;
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.003, 6, 24), CHROME); ring1.position.set(0.028, -0.002, -0.086); ph.add(ring1);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0025, 6, 24), M(0x2a2c33, 0.5)); ring2.position.set(0.028, -0.002, -0.074); ph.add(ring2);
+  const glass = cyl(0.022, 0.022, 0.004, emi(0xbfd0ff, 2), 0.028, -0.002, -0.087, ph, 20); glass.rotation.x = Math.PI / 2;
+  sph(0.005, M(0xffffff, 0.1), 0.02, 0.006, -0.089, ph, 1, 1, 0.3, 6);
+  cyl(0.012, 0.012, 0.01, M(0x2a2c33, 0.5), -0.04, 0.04, -0.03, ph, 14);
+  box(0.012, 0.004, 0.004, emi(CY, 2), -0.045, 0.012, -0.065, ph, false);
+  const lensMark = new THREE.Object3D(); lensMark.position.set(0.028, -0.002, -0.09); ph.add(lensMark);
+  prG.updateMatrixWorld(true); LENS = lensMark.getWorldPosition(new THREE.Vector3());
+}
+blob(0.4, 0.4, PRJ.x, PRJ.z, 0.45);
 
 const SCR = { cx: 1.1, cy: 1.02, w: 0.88, h: 0.495, z: Z0 + 0.006 };
 const projCv = document.createElement('canvas'); projCv.width = 320; projCv.height = 180; const pctx = projCv.getContext('2d');
@@ -543,11 +705,11 @@ const projMat = new THREE.MeshBasicMaterial({ map: projTex, transparent: true, o
 const projScreen = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), projMat); projScreen.position.set(SCR.cx, SCR.cy, SCR.z); projScreen.userData.dyn = true; scene.add(projScreen);
 // luz del proyector sobre la pared y la cama
 const projLight = new THREE.SpotLight(0xa9bcff, 5, 4.5, 0.3, 0.7, 1.6);
-projLight.position.copy(PRJ).add(new THREE.Vector3(0, -0.01, -0.07)); projLight.target.position.set(SCR.cx, SCR.cy - 0.05, SCR.z); scene.add(projLight, projLight.target);
+projLight.position.copy(LENS); projLight.target.position.set(SCR.cx, SCR.cy - 0.05, SCR.z); scene.add(projLight, projLight.target);
 // haz visible y sutil
 const beamGeo = new THREE.BufferGeometry();
 {
-  const o = [PRJ.x, PRJ.y - 0.01, PRJ.z - 0.075], s = 0.02, w2_ = SCR.w / 2, h2_ = SCR.h / 2;
+  const o = [LENS.x, LENS.y, LENS.z], s = 0.016, w2_ = SCR.w / 2, h2_ = SCR.h / 2;
   const P = [[o[0] - s, o[1] - s * 0.6, o[2]], [o[0] + s, o[1] - s * 0.6, o[2]], [o[0] + s, o[1] + s * 0.6, o[2]], [o[0] - s, o[1] + s * 0.6, o[2]],
     [SCR.cx - w2_, SCR.cy - h2_, SCR.z + 0.01], [SCR.cx + w2_, SCR.cy - h2_, SCR.z + 0.01], [SCR.cx + w2_, SCR.cy + h2_, SCR.z + 0.01], [SCR.cx - w2_, SCR.cy + h2_, SCR.z + 0.01]];
   const idx = [0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
@@ -564,7 +726,7 @@ const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new
 const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 0.012, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
 dust.frustumCulled = false; dust.userData.dyn = true; scene.add(dust);
 function updateDust(t) {
-  const o = [PRJ.x, PRJ.y - 0.01, PRJ.z - 0.075];
+  const o = [LENS.x, LENS.y, LENS.z];
   dustSeed.forEach((d, i) => {
     const u = (d.u + t * d.s) % 1; const wx = SCR.cx - o[0], wy = SCR.cy - o[1], wz = SCR.z - o[2];
     const rx = (d.r * 2 - 1) * (SCR.w / 2) * u * 0.9 + Math.sin(t * 0.6 + d.a) * 0.01, ry = (Math.cos(d.a) * 0.5) * (SCR.h / 2) * u * 1.8;
@@ -672,68 +834,147 @@ drawMonitor(0); drawProj(0);
    PERSONAJE low-poly caricaturesco
    ============================================================ */
 const root = new THREE.Group(); root.userData.dyn = true; scene.add(root);
-const skin = M(0xe0ac85, 0.65), hair = M(0x2a1d17, 0.7), shirt = M(0xb9b6ae, 0.85), pants = M(0x2d3340, 0.85), shoe = M(0xe8e8ec, 0.6), sole = M(0x555860, 0.8);
+const skin = M(0xe3b08c, 0.55), skinD = M(0xc98f6c, 0.6), hair = M(0x2b1f19, 0.5, 0.05);
+const hoodie = M(0x4a4e58, 0.92, 0, { bumpMap: fabricBump, bumpScale: 0.35 }), hoodieD = M(0x383b44, 0.92, 0, { bumpMap: fabricBump, bumpScale: 0.35 });
+const pants = M(0x1b1c21, 0.85, 0, { bumpMap: fabricBump, bumpScale: 0.3 }), shoeU = M(0x2c2f37, 0.6), shoeW = M(0xe9eaee, 0.7), sock = M(0xd9dbe2, 0.9);
+const eyeM = M(0x1a1310, 0.15), shine = M(0xffffff, 0.1, 0, { emissive: 0xffffff, emissiveIntensity: 0.7 });
+function lathe(pts, m, p, seg = 22) { const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), m)); p.add(o); return o; }
+function limb(r1, r2, len, m, p, y0 = 0) { const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 14), m)); o.position.y = y0 - len / 2; p.add(o); sph(r2, m, 0, y0 - len, 0, p, 1, 1, 1, 12); return o; }
+function ring(p, y, r, tube, m, sz = 1) { const g = grp(0, y, 0, p); g.scale.z = sz; const t = sh(new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 22), m)); t.rotation.x = Math.PI / 2; g.add(t); return g; }
+const Z = new THREE.Vector3(0, 0, 1);
+function tuft(p, c, pos, dir, r, sx, sy, sz) {          // mechón aplanado sobre la superficie del cráneo
+  const o = sph(r, hair, pos.x + c.x, pos.y + c.y, pos.z + c.z, p, sx, sy, sz, 16);
+  const zA = dir.clone().normalize(), n = pos.clone().normalize(), yA = n.sub(zA.clone().multiplyScalar(n.dot(zA))).normalize(), xA = new THREE.Vector3().crossVectors(yA, zA);
+  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA)); return o;
+}
+
 const hips = grp(0, LEG, 0, root);
-rbox(0.2, 0.09, 0.13, 0.04, pants, 0, 0, 0, hips);
+sph(0.1, pants, 0, -0.005, 0, hips, 1.02, 0.72, 0.72, 16);
 const torso = grp(0, 0.02, 0, hips);
-rbox(0.215, 0.29, 0.135, 0.06, shirt, 0, 0.15, 0, torso);
-rbox(0.1, 0.05, 0.02, 0.015, M(0xa09d96, 0.9), 0, 0.09, 0.07, torso);                 // bolsillo hoodie
-cyl(0.05, 0.06, 0.04, shirt, 0, 0.3, -0.01, torso, 12);                                  // cuello
+{ // sudadera con capucha
+  const body = lathe([[0, -0.02], [0.098, -0.02], [0.104, 0.02], [0.107, 0.09], [0.114, 0.17], [0.12, 0.225], [0.116, 0.26], [0.095, 0.288], [0.055, 0.305], [0, 0.308]], hoodie, torso); body.scale.z = 0.66;
+  ring(torso, -0.012, 0.101, 0.013, hoodieD, 0.66);                                                               // dobladillo acanalado
+  for (const y of [0.12, 0.19]) { const w = ring(torso, y, 0.112, 0.003, hoodieD, 0.66); w.rotation.z = (y - 0.15) * 0.6; }   // pliegues
+  rbox(0.13, 0.06, 0.016, 0.012, hoodieD, 0, 0.07, 0.068, torso).rotation.x = -0.1;                                 // bolsillo canguro
+  const hood = sh(new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.028, 8, 18, Math.PI), hoodieD)); hood.rotation.x = -Math.PI / 2; hood.position.set(0, 0.29, -0.005); torso.add(hood);
+  sph(0.07, hoodieD, 0, 0.265, -0.07, torso, 1.15, 0.85, 0.6, 14);
+  ring(torso, 0.3, 0.05, 0.02, hoodieD, 0.85);                                                                     // cuello de la capucha
+  for (const s_ of [-1, 1]) { rod([s_ * 0.026, 0.288, 0.058], [s_ * 0.031, 0.2, 0.077], 0.0035, sock, torso, 6); cyl(0.005, 0.005, 0.014, M(0xb9bcc6, 0.4, 0.6), s_ * 0.031, 0.194, 0.077, torso, 8); }
+}
 const neck = grp(0, 0.32, 0, torso);
+cyl(0.036, 0.04, 0.06, skin, 0, 0.0, 0, neck, 14);
 const head = grp(0, 0.01, 0, neck);
-sph(0.118, skin, 0, 0.12, 0, head, 1, 1.03, 0.97, 18);
-sph(0.126, hair, 0, 0.145, -0.018, head, 1, 0.98, 1, 18);
-box(0.19, 0.04, 0.03, hair, 0, 0.215, 0.075, head, false).rotation.x = 0.35;
-sph(0.026, skin, -0.118, 0.115, 0, head, 0.5, 1, 1, 8); sph(0.026, skin, 0.118, 0.115, 0, head, 0.5, 1, 1, 8);
-for (const s of [-1, 1]) { sph(0.014, M(0x15110f, 0.4), s * 0.044, 0.118, 0.108, head, 1, 1.25, 0.6, 8); box(0.04, 0.007, 0.006, hair, s * 0.045, 0.145, 0.11, head, false); }
-box(0.03, 0.006, 0.004, M(0xa05a4a, 0.7), 0, 0.068, 0.112, head, false);
+{ // cráneo + mandíbula en una sola malla suave
+  const g = new THREE.SphereGeometry(0.116, 36, 28), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const d = Math.max(0, -y / 0.116);
+    x *= 1 - 0.16 * d * d; z *= (1 - 0.04 * d) * (z > 0 ? 1 + 0.06 * d : 1); y *= y < 0 ? 1.06 : 1.02;
+    p.setXYZ(i, x, y, z * 0.98);
+  }
+  g.computeVertexNormals();
+  const sk = sh(new THREE.Mesh(g, skin)); sk.position.set(0, 0.125, 0); head.add(sk);
+}
+for (const s_ of [-1, 1]) { sph(0.026, skin, s_ * 0.113, 0.115, -0.004, head, 0.45, 1, 0.75, 10); sph(0.014, skinD, s_ * 0.119, 0.115, 0.0, head, 0.3, 0.8, 0.6, 8); }
+sph(0.012, skin, 0, 0.1, 0.111, head, 0.95, 1.1, 0.85, 10);            // nariz
+for (const s_ of [-1, 1]) { const b = rbox(0.036, 0.008, 0.01, 0.003, hair, s_ * 0.042, 0.153, 0.104, head); b.rotation.set(-0.25, 0, -s_ * 0.13); sph(0.017, M(0xe39a86, 0.75), s_ * 0.064, 0.088, 0.088, head, 1, 0.55, 0.35, 8); }
+const mouth = sh(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0028, 6, 14, Math.PI * 0.8), M(0x9c5a4c, 0.6))); mouth.position.set(0, 0.074, 0.104); mouth.rotation.z = Math.PI + Math.PI * 0.1; head.add(mouth);
+const eyeG = grp(0, 0.123, 0, head);
+for (const s_ of [-1, 1]) { sph(0.0155, eyeM, s_ * 0.04, 0, 0.1, eyeG, 0.9, 1.25, 0.55, 12); sph(0.0045, shine, s_ * 0.04 + 0.005, 0.007, 0.108, eyeG, 1, 1, 0.5, 6); }
+{ // cabello con mechones
+  const C = new THREE.Vector3(0, 0.14, -0.008);
+  const cap = sh(new THREE.Mesh(new THREE.SphereGeometry(0.124, 28, 18, 0, Math.PI * 2, 0, 1.62), hair)); cap.position.copy(C); cap.rotation.x = -0.5; cap.scale.set(1.03, 1, 1.04); head.add(cap);
+  const onS = (pol, az, r = 0.124) => new THREE.Vector3(Math.sin(pol) * Math.cos(az) * r * 1.03, Math.cos(pol) * r, Math.sin(pol) * Math.sin(az) * r * 1.04);
+  for (let i = 0; i < 11; i++) {                      // corona: mechones que caen hacia atrás y a los lados
+    const az = i / 11 * Math.PI * 2 + 0.2, a = onS(0.55, az), b = onS(1.15, az);
+    tuft(head, C, a.clone().multiplyScalar(1.0), b.clone().sub(a), 0.05, 0.75, 0.3, 1.35);
+  }
+  for (let i = 0; i < 6; i++) {                       // nuca
+    const az = Math.PI + 0.4 + i / 5 * (Math.PI - 0.8); const a = onS(1.45, az), b = onS(1.85, az);
+    tuft(head, C, a.clone().multiplyScalar(0.97), b.clone().sub(a), 0.04, 0.8, 0.26, 1.15);
+  }
+  for (const az of [0.15, Math.PI - 0.15]) { const a = onS(1.05, az), b = onS(1.4, az + (az < 1 ? 0.3 : -0.3)); tuft(head, C, a.clone().multiplyScalar(0.98), b.clone().sub(a), 0.034, 0.8, 0.26, 1.1); }
+  for (const [az, sw] of [[Math.PI / 2 - 0.42, -0.7], [Math.PI / 2 - 0.1, -0.6], [Math.PI / 2 + 0.22, -0.5], [Math.PI / 2 + 0.5, -0.3]]) {   // flequillo barrido
+    const a = onS(0.72, az), b = onS(1.0, az).add(new THREE.Vector3(sw * 0.05, 0, 0));
+    tuft(head, C, a.clone().multiplyScalar(1.01), b.clone().sub(a), 0.042, 0.7, 0.3, 1.3);
+  }
+  tuft(head, C, onS(0.25, Math.PI / 2).multiplyScalar(1.02), new THREE.Vector3(0.25, 0.5, -1), 0.035, 0.7, 0.35, 1.3);     // remolino superior
+  for (const s_ of [-1, 1]) rbox(0.012, 0.04, 0.024, 0.005, hair, s_ * 0.112, 0.135, 0.03, head);          // patillas
+}
 function makeArm(side) {
-  const sh_ = grp(side * 0.135, 0.265, 0, torso);
-  sph(0.045, shirt, 0, 0, 0, sh_, 1, 1, 1, 10);
-  caps(0.037, 0.1, shirt, 0, -0.095, 0, sh_);
+  const sh_ = grp(side * 0.13, 0.262, 0, torso);
+  sph(0.054, hoodie, -side * 0.012, -0.002, 0, sh_, 1.15, 0.9, 0.85, 16);
+  limb(0.043, 0.037, 0.15, hoodie, sh_, -0.01);
   const el = grp(0, -0.17, 0, sh_);
-  sph(0.034, shirt, 0, 0, 0, el, 1, 1, 1, 8);
-  caps(0.032, 0.09, shirt, 0, -0.085, 0, el);
-  const hand = grp(0, -0.17, 0, el); sph(0.034, skin, 0, 0, 0, hand, 1, 1.1, 0.9, 10);
+  limb(0.036, 0.031, 0.115, hoodie, el, 0.0);
+  ring(el, -0.02, 0.036, 0.0025, hoodieD); ring(el, -0.06, 0.034, 0.0025, hoodieD);
+  ring(el, -0.125, 0.03, 0.009, hoodieD);                                                    // puño acanalado
+  cyl(0.021, 0.024, 0.04, skin, 0, -0.145, 0, el, 12);
+  const hand = grp(0, -0.17, 0, el);
+  rbox(0.024, 0.055, 0.05, 0.011, skin, 0, -0.022, 0, hand);
+  for (let i = 0; i < 4; i++) { const f = caps(0.0075, 0.022 - (i === 3 ? 0.005 : 0), skin, -side * 0.002, -0.06 - (i === 1 || i === 2 ? 0.004 : 0), -0.018 + i * 0.012, hand); f.rotation.z = side * 0.22; }
+  const th = caps(0.0085, 0.02, skin, -side * 0.008, -0.03, 0.03, hand); th.rotation.x = 0.7; th.rotation.z = side * 0.3;
   return { sh: sh_, el, hand };
 }
 function makeLeg(side) {
-  const hp = grp(side * 0.058, -0.02, 0, hips);
-  caps(0.052, 0.15, pants, 0, -0.13, 0, hp);
-  const kn = grp(0, -0.26, 0, hp);
-  sph(0.045, pants, 0, 0, 0, kn, 1, 1, 1, 8);
-  caps(0.043, 0.15, pants, 0, -0.13, 0, kn);
-  const ft = grp(0, -0.26, 0, kn);
-  rbox(0.085, 0.045, 0.14, 0.02, shoe, 0, -0.012, 0.03, ft);
-  box(0.087, 0.012, 0.142, sole, 0, -0.034, 0.03, ft, false);
-  return { hp, kn };
+  const hp = grp(side * 0.055, -0.02, 0, hips);
+  sph(0.056, pants, 0, 0, 0, hp, 1, 1, 1, 12);
+  limb(0.055, 0.044, 0.25, pants, hp, 0);
+  const kn = grp(0, -0.25, 0, hp);
+  limb(0.044, 0.037, 0.2, pants, kn, 0);
+  ring(kn, -0.07, 0.042, 0.003, M(0x141519, 0.85));
+  cyl(0.041, 0.045, 0.03, pants, 0, -0.205, 0, kn, 14);                                        // bajo del pantalón
+  cyl(0.026, 0.027, 0.03, sock, 0, -0.228, 0, kn, 12);
+  const ft = grp(0, -0.24, 0, kn);
+  rbox(0.078, 0.05, 0.128, 0.022, shoeU, 0, -0.008, 0.026, ft);
+  sph(0.038, shoeU, 0, -0.016, 0.075, ft, 1, 0.62, 1.0, 14);
+  rbox(0.084, 0.018, 0.148, 0.008, shoeW, 0, -0.034, 0.03, ft);
+  box(0.07, 0.004, 0.13, M(0x8a8e98, 0.95), 0, -0.0435, 0.03, ft, false);
+  for (const s_ of [-1, 1]) box(0.003, 0.012, 0.06, M(0x6d4fe0, 0.5), s_ * 0.04, -0.014, 0.03, ft, false);
+  for (let k = 0; k < 3; k++) box(0.032, 0.004, 0.006, shoeW, 0, 0.018 - k * 0.002, 0.028 + k * 0.017, ft, false);
+  rbox(0.05, 0.022, 0.03, 0.008, shoeU, 0, 0.022, -0.012, ft);
+  return { hp, kn, ft };
 }
 const AL = makeArm(1), AR = makeArm(-1), LL = makeLeg(1), LR = makeLeg(-1);
 // lata (cyan) en mano derecha
-const can = grp(0, -0.04, 0.02, AR.hand); can.visible = false;
+const can = grp(0.03, -0.045, 0.0, AR.hand); can.visible = false;
 cyl(0.022, 0.022, 0.07, M(0x2fc8ff, 0.3, 0.7), 0, 0.02, 0, can, 14); cyl(0.0225, 0.0225, 0.012, M(0xdfe3ea, 0.3, 0.9), 0, 0.06, 0, can, 14);
 const charShadow = blob(0.34, 0.26, 0, 0, 0.5); charShadow.userData.dyn = true;
 
 /* ---------- pose + animación ---------- */
-const P0 = { hy: 0, tl: 0, tt: 0, hx: 0, hw: 0, ls: 0, le: -0.12, lz: 0.08, rs: 0, re: -0.12, rz: -0.08, lh: 0, lk: 0, rh: 0, rk: 0 };
-let cur = { ...P0 }, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, tclock = 0;
+const P0 = { hy: 0, tl: 0, tt: 0, hx: 0, hw: 0, ls: 0, le: -0.15, lz: 0.08, rs: 0, re: -0.15, rz: -0.08, lh: 0, lk: 0.04, rh: 0, rk: 0.04, wr: 0, fc: 1 };
+let cur = { ...P0 }, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, tclock = 0, turnErr = 0, blinkT = 2.5;
 const setPose = (o, k = 7) => { tgt = { ...P0, ...o }; smooth = k; };
 function applyPose(dt, t) {
   const a = 1 - Math.exp(-dt * smooth);
   for (const k in cur) cur[k] += (tgt[k] - cur[k]) * a;
   const sw = Math.sin(phase), cs = Math.cos(phase), A = walkAmp;
   const br = Math.sin(t * 1.9) * 0.008;
-  hips.position.y = LEG + cur.hy + Math.abs(sw) * 0.014 * A;
-  torso.rotation.x = cur.tl + br; torso.rotation.y = cur.tt + sw * 0.08 * A; torso.scale.y = 1 + br * 0.8;
-  head.rotation.x = cur.hx - br * 0.5; head.rotation.y = cur.hw; head.rotation.z = Math.sin(t * 0.5) * 0.015;
-  head.rotation.y += Math.sin(t * 0.9) * 0.07 + Math.sin(t * 2.1 + 1) * 0.035; head.rotation.x += Math.sin(t * 1.3) * 0.03;
-  torso.rotation.y += Math.sin(t * 0.7 + 2) * 0.04; torso.rotation.z = Math.sin(t * 0.8) * 0.02;
+  // cadera y tronco con contrapeso al caminar
+  hips.position.y = LEG + cur.hy + (Math.abs(cs) - 0.6) * 0.016 * A;
+  hips.rotation.z = sw * 0.035 * A; hips.rotation.y = -sw * 0.09 * A;
+  torso.rotation.x = cur.tl + br + 0.05 * A; torso.rotation.y = cur.tt + sw * 0.16 * A + Math.sin(t * 0.7 + 2) * 0.04; torso.rotation.z = Math.sin(t * 0.8) * 0.02 - sw * 0.03 * A; torso.scale.y = 1 + br * 0.8;
+  // cabeza: mira hacia donde va a girar y se mueve sutilmente
+  const look = Math.max(-0.6, Math.min(0.6, turnErr)) * 0.55;
+  head.rotation.x = cur.hx - br * 0.5 + Math.sin(t * 1.3) * 0.03 - (Math.abs(cs) - 0.6) * 0.04 * A;
+  head.rotation.y = cur.hw + look + Math.sin(t * 0.9) * 0.07 + Math.sin(t * 2.1 + 1) * 0.035 - sw * 0.12 * A;
+  head.rotation.z = Math.sin(t * 0.5) * 0.015;
+  // brazos con balanceo natural y codos relajados
   const ty = typing ? 1 : 0;
-  AL.sh.rotation.set(cur.ls + sw * 0.55 * A + Math.sin(t * 1.1) * 0.04, 0, cur.lz + br * 2); AR.sh.rotation.set(cur.rs - sw * 0.55 * A + Math.sin(t * 1.4 + 1) * 0.04, 0, cur.rz - br * 2);
-  AL.el.rotation.x = cur.le - Math.max(0, -sw) * 0.35 * A + ty * Math.sin(tclock * 17) * 0.05; AR.el.rotation.x = cur.re - Math.max(0, sw) * 0.35 * A + ty * Math.sin(tclock * 21 + 1) * 0.05;
-  LL.hp.rotation.x = cur.lh - sw * 0.6 * A; LR.hp.rotation.x = cur.rh + sw * 0.6 * A;
-  LR.kn.rotation.x = cur.rk + (sw > 0 ? Math.max(0, cs) * 0.9 : 0) * A;
-  LL.kn.rotation.x = cur.lk + (sw < 0 ? Math.max(0, cs) * 0.9 : 0) * A;
+  AL.sh.rotation.set(cur.ls + sw * 0.5 * A + Math.sin(t * 1.1) * 0.03, 0, cur.lz + br * 2 + 0.05 * A);
+  AR.sh.rotation.set(cur.rs - sw * 0.5 * A + Math.sin(t * 1.4 + 1) * 0.03, ty * Math.sin(tclock * 1.6) * 0.07, cur.rz - br * 2 - 0.05 * A);
+  AL.el.rotation.x = cur.le - (0.15 + Math.max(0, -sw) * 0.45) * A + ty * Math.sin(tclock * 17) * 0.05;
+  AR.el.rotation.x = cur.re - (0.15 + Math.max(0, sw) * 0.45) * A + ty * Math.sin(tclock * 2.3 + 1) * 0.03;
+  AL.hand.rotation.set(ty * (Math.sin(tclock * 19) * 0.12 + 0.1), cur.wr * Math.PI / 2, 0.12 * A);
+  AR.hand.rotation.set(ty * 0.12, -cur.wr * Math.PI / 2, -0.12 * A);
+  // piernas: la rodilla se flexiona en la fase de vuelo
+  LL.hp.rotation.x = cur.lh - sw * 0.55 * A; LR.hp.rotation.x = cur.rh + sw * 0.55 * A;
+  LL.kn.rotation.x = cur.lk + (0.85 * Math.max(0, cs) + 0.06) * A;
+  LR.kn.rotation.x = cur.rk + (0.85 * Math.max(0, -cs) + 0.06) * A;
+  // tobillos: pie plano + talón/punta al caminar
+  LL.ft.rotation.x = -(LL.hp.rotation.x + LL.kn.rotation.x) * cur.fc + (0.3 * Math.max(0, cs) - 0.2 * Math.max(0, sw)) * A;
+  LR.ft.rotation.x = -(LR.hp.rotation.x + LR.kn.rotation.x) * cur.fc + (0.3 * Math.max(0, -cs) - 0.2 * Math.max(0, -sw)) * A;
+  // parpadeo
+  blinkT -= dt; eyeG.scale.y = blinkT < 0 ? 0.12 : 1; if (blinkT < -0.11) blinkT = 2 + Math.random() * 3.5;
   charShadow.position.set(root.position.x, 0.003, root.position.z);
 }
 
@@ -745,7 +986,47 @@ const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const tween = (dur, fn) => new Promise(r => tweens.push({ t: 0, dur, fn, r }));
 let mover = null;
-const walkTo = (x, z, spd = 1.4) => new Promise(r => { mover = { x, z, spd, r }; });
+const OB_R = [[-1.62, -0.36, -1.52, -0.9], [-0.36, 0.1, -1.52, -1.06], [0.86, 1.62, -1.52, 0.1], [0.55, 0.83, -0.2, 0.08]];
+const OB_C = [[0.6, 0.62, 0.17], [-1.18, 1.08, 0.21], [-1.44, -0.8, 0.09], [-1.47, -0.42, 0.15]];
+const BODY = 0.11, GS = 0.08, GNX = Math.round((X1 - X0) / GS), GNZ = Math.round((Z1 - Z0) / GS);
+function blocked(x, z) {
+  if (x < X0 + 0.14 || x > X1 - 0.14 || z < Z0 + 0.14 || z > Z1 - 0.12) return true;
+  for (const r of OB_R) if (x > r[0] - BODY && x < r[1] + BODY && z > r[2] - BODY && z < r[3] + BODY) return true;
+  for (const c of OB_C) if (Math.hypot(x - c[0], z - c[1]) < c[2] + BODY) return true;
+  if (where.v !== 'pc' && Math.hypot(x - chair.position.x, z - chair.position.z) < 0.2 + BODY) return true;
+  return false;
+}
+function clearLine(ax, az, bx, bz) {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.03), sb = blocked(ax, az);
+  for (let i = 1; i <= n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (sb && Math.hypot(x - ax, z - az) < 0.2) continue; if (blocked(x, z)) return false; }
+  return true;
+}
+function planPath(sx, sz, tx, tz) {
+  if (clearLine(sx, sz, tx, tz) || blocked(tx, tz)) return [[tx, tz]];
+  const ci = (x) => Math.max(0, Math.min(GNX - 1, Math.floor((x - X0) / GS))), cj = (z) => Math.max(0, Math.min(GNZ - 1, Math.floor((z - Z0) / GS)));
+  const cx = (i) => X0 + (i + 0.5) * GS, cz = (j) => Z0 + (j + 0.5) * GS;
+  const S = ci(sx) + cj(sz) * GNX, T = ci(tx) + cj(tz) * GNX;
+  const g = new Float32Array(GNX * GNZ).fill(1e9), from = new Int32Array(GNX * GNZ).fill(-1), done = new Uint8Array(GNX * GNZ), open = [S]; g[S] = 0;
+  const h = (k) => Math.hypot(cx(k % GNX) - tx, cz((k / GNX) | 0) - tz);
+  while (open.length) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (g[open[i]] + h(open[i]) < g[open[bi]] + h(open[bi])) bi = i;
+    const k = open.splice(bi, 1)[0]; if (k === T) break; if (done[k]) continue; done[k] = 1;
+    const i = k % GNX, j = (k / GNX) | 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= GNX || nj >= GNZ) continue;
+      const n = ni + nj * GNX; if (done[n] || (n !== T && blocked(cx(ni), cz(nj)))) continue;
+      const ng = g[k] + Math.hypot(di, dj) * GS; if (ng < g[n]) { g[n] = ng; from[n] = k; open.push(n); }
+    }
+  }
+  if (from[T] < 0) return [[tx, tz]];
+  const cells = []; for (let k = T; k !== S && k >= 0; k = from[k]) cells.unshift([cx(k % GNX), cz((k / GNX) | 0)]);
+  cells[cells.length - 1] = [tx, tz];
+  const out = []; let px = sx, pz = sz, i = 0;                 // suavizado por línea de visión
+  while (i < cells.length) { let j = cells.length - 1; while (j > i && !clearLine(px, pz, cells[j][0], cells[j][1])) j--; out.push(cells[j]); [px, pz] = cells[j]; i = j + 1; }
+  return out;
+}
+const stepTo = (x, z, spd, final) => new Promise(r => { mover = { x, z, spd, r, final }; });
+async function walkTo(x, z, spd = 1.1) { const path = planPath(root.position.x, root.position.z, x, z); for (let i = 0; i < path.length; i++) await stepTo(path[i][0], path[i][1], spd, i === path.length - 1); }
 function moveRoot(o, dur) {
   const x0 = root.position.x, z0 = root.position.z, y0 = root.rotation.y, dy = o.yaw !== undefined ? wrap(o.yaw - y0) : 0;
   const c = o.chair ? { x: chair.position.x, z: chair.position.z, y: chair.rotation.y, dy: wrap(o.chair.yaw - chair.rotation.y) } : null;
@@ -764,20 +1045,21 @@ function updateSim(dt) {
   tclock += dt;
   if (mover) {
     const dx = mover.x - root.position.x, dz = mover.z - root.position.z, d = Math.hypot(dx, dz);
-    if (d < 0.015) { const r = mover.r; mover = null; walking = false; r(); }
+    if (d < (mover.final ? 0.015 : 0.06)) { const r = mover.r; const fin = mover.final; mover = null; if (fin) walking = false; r(); }
     else {
-      const want = Math.atan2(dx, dz), err = wrap(want - root.rotation.y);
-      root.rotation.y += Math.sign(err) * Math.min(Math.abs(err), dt * 6);
-      if (Math.abs(err) < 0.7) { const st = Math.min(d, mover.spd * dt); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += dt * mover.spd * 13; }
-      else walking = false;
+      const want = Math.atan2(dx, dz), err = wrap(want - root.rotation.y); turnErr = err;
+      root.rotation.y += Math.sign(err) * Math.min(Math.abs(err), dt * (walking ? 4 : 5));
+      if (Math.abs(err) < 0.35 || (walking && Math.abs(err) < 0.9)) {        // gira primero, luego avanza
+        const st = Math.min(d, mover.spd * dt * (walking ? 1 : 0.4)); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += dt * mover.spd * 11;
+      } else walking = false;
     }
-  } else walking = false;
+  } else { walking = false; turnErr *= Math.max(0, 1 - dt * 4); }
   walkAmp += ((walking ? 1 : 0) - walkAmp) * Math.min(1, dt * 9);
   if (!walking && walkAmp < 0.02) phase = 0;
 }
 
 /* ---------- poses ---------- */
-const SIT_PC = { hy: -0.225, tl: 0.1, hx: -0.12, ls: -0.45, le: -1.3, lz: 0.1, rs: -0.45, re: -1.3, rz: -0.1, lh: -1.5, lk: 1.5, rh: -1.5, rk: 1.5 };
+const SIT_PC = { wr: 1, hy: -0.225, tl: 0.1, hx: -0.12, ls: -0.45, le: -1.3, lz: 0.1, rs: -0.45, re: -1.3, rz: -0.1, lh: -1.5, lk: 1.5, rh: -1.5, rk: 1.5 };
 const where = { v: 'floor' };
 const SPOTS = { deskSide: [-0.55, -0.5], fridge: [-0.2, -0.78], bedSide: [0.7, -0.42], rug: [-0.1, 0.4], watch: [-0.25, 0.5] };
 const SEATPOS = { x: -0.98, z: -0.8 };
@@ -847,7 +1129,7 @@ async function routineBed(mode) {
   const total = rnd(1.6, 3.2); let el = 0;
   while (el < total) {
     const d = rnd(0.9, 1.4); el += d; const r = Math.random();
-    if (mode === 'lie') setPose({ hy: -0.2, tl: -1.22, hx: 0.85 + rnd(-0.1, 0.1), ls: -0.5, le: -1.7, lz: 0.35, rs: -1.4, re: -2.5, rz: -0.6, lh: -1.5, lk: 0.12, rh: -1.5, rk: 0.12, tt: rnd(-0.06, 0.06) }, 2.5);
+    if (mode === 'lie') setPose({ fc: 0.15, hy: -0.2, tl: -1.22, hx: 0.85 + rnd(-0.1, 0.1), ls: -0.5, le: -1.7, lz: 0.35, rs: -1.4, re: -2.5, rz: -0.6, lh: -1.5, lk: 0.12, rh: -1.5, rk: 0.12, tt: rnd(-0.06, 0.06) }, 2.5);
     else if (r < 0.7) setPose({ ...sitP, hx: 0.0 + rnd(-0.06, 0.06) }, 3);
     else if (r < 0.85) setPose({ ...sitP, hx: -0.1, hw: rnd(-0.3, 0.3), ls: -1.2, le: -2.4, rs: -1.2, re: -2.4, lz: 0.6, rz: -0.6 }, 3);
     else setPose({ ...sitP, tl: 0.05, hx: 0.25, ls: -0.55, le: -1.9, rs: -0.55, re: -1.9, lz: 0.02, rz: -0.02 }, 3);
@@ -893,6 +1175,7 @@ async function routineFridgeRun() { await routineFridge(); await routinePC(); }
 const ACTS = { fridgeRun: [routineFridgeRun, 2.2], pc: [routinePC, 2.6], bedSit: [() => routineBed('sit'), 1.5], bedLie: [() => routineBed('lie'), 1.0], fridge: [routineFridge, 1.4], watch: [routineWatch, 1.6], idle: [routineIdle, 2.2] };
 let lastAct = '', last2 = '';
 async function life() {
+  if (Q.get('still')) { root.position.set(0, 0, 0.6); root.rotation.y = 0; setPose({}, 8); return; }
   root.position.set(-0.1, 0, 0.45); root.rotation.y = 2.4;
   await sleep(0.2);
   for (;;) {
@@ -933,6 +1216,7 @@ function fitCamera() {
   const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
   camera.setViewOffset(w, h, cx * w / 2, -cy * h / 2, w, h);
   camera.updateProjectionMatrix();
+  if (Q.get('cam')) { const c = Q.get('cam').split(',').map(Number); camera.clearViewOffset(); camera.fov = 30; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateProjectionMatrix(); }
 }
 addEventListener('resize', fitCamera);
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -965,6 +1249,8 @@ function mergeStatic() {
 }
 // las piezas animadas se marcan como dinámicas antes de fusionar
 [chair, root, door, ...fans].forEach(o => o.userData.dyn = true);
+root.traverse(o => { if (o.isMesh) o.receiveShadow = false; });
+mergeGroup(root); mergeGroup(chair); mergeGroup(door); fans.forEach(mergeGroup);
 mergeStatic();
 
 /* ============================================================
