@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0e0e12">
+<title>Ajedrez 3×3</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#0e0e12;color:#eee;font-family:system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+h1{margin:0;font-size:18px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#9a9ab0}
+#board{position:relative;width:min(88vw,70vh,460px);aspect-ratio:1;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px #000a,0 0 0 4px #23232d;touch-action:manipulation}
+.sq{position:absolute;width:33.3333%;height:33.3333%}
+.sq.l{background:#e8dcc4}.sq.d{background:#8a6a4f}
+.sq.sel{background:#7c5cff!important}
+.sq.hint::after{content:"";position:absolute;left:50%;top:50%;width:26%;height:26%;border-radius:50%;background:#7c5cffcc;transform:translate(-50%,-50%)}
+.pc{position:absolute;width:33.3333%;height:33.3333%;display:flex;align-items:center;justify-content:center;
+  font-size:min(22vw,17vh,115px);line-height:1;color:#fff;-webkit-text-stroke:2px #111;
+  text-shadow:0 4px 8px #0008;transition:left .22s cubic-bezier(.3,.8,.3,1),top .22s cubic-bezier(.3,.8,.3,1),transform .15s;pointer-events:none}
+.pc.sel{transform:translateY(-6%) scale(1.08)}
+#bar{display:flex;gap:12px;align-items:center;font-size:14px;color:#9a9ab0}
+button{background:#23232d;color:#eee;border:0;border-radius:10px;padding:10px 18px;font-size:14px}
+button:active{background:#33333f}
+</style>
+</head>
+<body>
+<h1>Ajedrez 3×3</h1>
+<div id="board"></div>
+<div id="bar"><span id="cnt">Movimientos: 0</span><button id="reset">Reiniciar</button></div>
+<script>
+const N=3, board=document.getElementById('board'), cnt=document.getElementById('cnt');
+const GLYPH={R:'♜︎',N:'♞︎',B:'♝︎'};
+const START=[{t:'R',c:0,r:2},{t:'N',c:1,r:2},{t:'B',c:2,r:2}];
+let pieces, sel=null, moves=0, sqs=[];
+
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  const s=document.createElement('div');
+  s.className='sq '+((r+c)%2?'d':'l');
+  s.style.left=c*100/N+'%';s.style.top=r*100/N+'%';
+  s.addEventListener('pointerdown',()=>tap(c,r));
+  board.appendChild(s);sqs.push(s);
+}
+const at=(c,r)=>pieces.find(p=>p.c===c&&p.r===r);
+const inb=(c,r)=>c>=0&&r>=0&&c<N&&r<N;
+
+function legal(p){
+  const out=[];
+  const slide=dirs=>dirs.forEach(([dc,dr])=>{
+    let c=p.c+dc,r=p.r+dr;
+    while(inb(c,r)&&!at(c,r)){out.push([c,r]);c+=dc;r+=dr}
+  });
+  if(p.t==='R')slide([[1,0],[-1,0],[0,1],[0,-1]]);
+  if(p.t==='B')slide([[1,1],[1,-1],[-1,1],[-1,-1]]);
+  if(p.t==='N')[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]
+    .forEach(([dc,dr])=>{const c=p.c+dc,r=p.r+dr;if(inb(c,r)&&!at(c,r))out.push([c,r])});
+  return out;
+}
+function place(p){p.el.style.left=p.c*100/N+'%';p.el.style.top=p.r*100/N+'%'}
+function render(){
+  sqs.forEach(s=>s.classList.remove('sel','hint'));
+  pieces.forEach(p=>p.el.classList.toggle('sel',p===sel));
+  if(sel){
+    sqs[sel.r*N+sel.c].classList.add('sel');
+    legal(sel).forEach(([c,r])=>sqs[r*N+c].classList.add('hint'));
+  }
+  cnt.textContent='Movimientos: '+moves;
+}
+function tap(c,r){
+  const p=at(c,r);
+  if(p){sel=(sel===p)?null:p;render();return}
+  if(sel&&legal(sel).some(([lc,lr])=>lc===c&&lr===r)){
+    sel.c=c;sel.r=r;place(sel);moves++;sel=null;
+  } else sel=null;
+  render();
+}
+function init(){
+  board.querySelectorAll('.pc').forEach(e=>e.remove());
+  pieces=START.map(s=>{
+    const p={...s,el:document.createElement('div')};
+    p.el.className='pc';p.el.textContent=GLYPH[p.t];
+    board.appendChild(p.el);place(p);return p;
+  });
+  sel=null;moves=0;render();
+}
+document.getElementById('reset').onclick=init;
+init();
+</script>
+</body>
+</html>
