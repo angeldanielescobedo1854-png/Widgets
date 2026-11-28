@@ -835,34 +835,62 @@ drawMonitor(0); drawProj(0);
    ============================================================ */
 const root = new THREE.Group(); root.userData.dyn = true; scene.add(root);
 /* Figura escultórica: cabeza esférica lisa sin rostro, cuerpo compacto y extremidades redondeadas */
-const body = M(0xd8d3cb, 0.52, 0.02, { envMapIntensity: 0.45 });
+function charMat(color, rough, metal, env, rimK) {        // material con luz de contorno violeta/cian muy sutil
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: env });
+  m.onBeforeCompile = (sh_) => {
+    sh_.fragmentShader = sh_.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 vd = normalize(vViewPosition); float fr = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 3.0);
+        vec3 rim = mix(vec3(0.42, 0.28, 0.95), vec3(0.18, 0.75, 0.95), clamp(normal.x * 0.5 + 0.5, 0.0, 1.0));
+        totalEmissiveRadiance += rim * fr * ${rimK.toFixed(3)}; }`);
+  };
+  return m;
+}
+const matHead = charMat(0x50535c, 0.3, 0.3, 1.2, 0.3);   // grafito satinado: refleja los LED
+const matTorso = charMat(0x4a4d56, 0.7, 0.08, 0.6, 0.16);    // gris medio oscuro mate
+const matArm = charMat(0x40434b, 0.62, 0.1, 0.65, 0.16);
+const matLeg = charMat(0x34373e, 0.66, 0.1, 0.6, 0.14);
+const matHand = charMat(0x2c2e34, 0.42, 0.25, 0.9, 0.18);    // manos y pies grafito
+const matBlack = M(0x111216, 0.85, 0.05);
+let body = matTorso;
 function lathe(pts, m, p, seg = 28) { const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), m)); p.add(o); return o; }
-function limb(r1, r2, len, p, y0 = 0) {          // cápsula cónica de una sola pieza (sin costuras) que cuelga desde y0
+function limb(r1, r2, len, p, y0 = 0, m = body) {          // cápsula cónica de una sola pieza (sin costuras) que cuelga desde y0
   const pts = [], N = 8;
   for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r2 * Math.cos(a)), -len + r2 * Math.sin(a))); }
   for (let i = 1; i <= N; i++) { const a = i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), r1 * Math.sin(a))); }
-  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts, 22), body)); o.position.y = y0; p.add(o); return o;
+  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts, 26), m)); o.position.y = y0; p.add(o); return o;
 }
 // cadera
 const hips = grp(0, LEG, 0, root);
 // torso compacto, ligeramente ancho
 const torso = grp(0, 0.015, 0, hips);
-lathe([[0, -0.085], [0.045, -0.08], [0.075, -0.06], [0.09, -0.03], [0.096, 0.0], [0.1, 0.06], [0.11, 0.14], [0.116, 0.19], [0.108, 0.226], [0.08, 0.252], [0.045, 0.264], [0, 0.266]], body, torso).scale.set(1.04, 0.88, 0.76);
+lathe([[0, -0.085], [0.045, -0.08], [0.075, -0.06], [0.09, -0.03], [0.096, 0.0], [0.1, 0.06], [0.11, 0.14], [0.116, 0.19], [0.108, 0.226], [0.08, 0.252], [0.045, 0.264], [0, 0.266]], matTorso, torso).scale.set(1.04, 0.88, 0.76);
+// detalles discretos: cintura negra mate con línea cian y placa pectoral apenas marcada
+function band(p, y, r, tube, m, sz = 1, sx = 1) { const g = grp(0, y, 0, p); g.scale.set(sx, 1, sz); const t = sh(new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 36), m)); t.rotation.x = Math.PI / 2; g.add(t); return g; }
+band(torso, -0.005, 0.095, 0.007, matBlack, 0.76, 1.04);
+band(torso, -0.005, 0.1, 0.0016, emi(CY, 0.55), 0.76, 1.04);
+{ const pl = rbox(0.09, 0.07, 0.01, 0.02, M(0x3a3d45, 0.55, 0.15), 0, 0.12, 0.078, torso); pl.rotation.x = -0.12; box(0.03, 0.002, 0.002, emi(VI, 0.6), 0, 0.105, 0.085, torso, false).rotation.x = -0.12; }
 // cuello + cabeza esférica
 const neck = grp(0, 0.226, 0, torso);
-lathe([[0.05, -0.02], [0.044, 0.0], [0.037, 0.025], [0.04, 0.045], [0.0, 0.05]], body, neck, 20);
+lathe([[0.06, -0.03], [0.05, -0.012], [0.04, 0.008], [0.036, 0.025], [0.042, 0.045], [0.0, 0.05]], matLeg, neck, 24);
+band(neck, -0.004, 0.047, 0.006, matBlack);
+band(neck, -0.004, 0.051, 0.0014, emi(CY, 0.6));
 const head = grp(0, 0.03, 0, neck);
-sph(0.166, body, 0, 0.155, 0, head, 1, 1, 1, 40);
+sph(0.166, matHead, 0, 0.155, 0, head, 1, 1, 1, 48);
 function makeArm(side) {
   const sh_ = grp(side * 0.12, 0.188, 0, torso);
-  limb(0.045, 0.036, 0.11, sh_, -0.005);
+  sph(0.05, matTorso, -side * 0.012, 0.0, 0, sh_, 1.05, 0.95, 0.9, 24);   // hombro que se funde con el torso
+  limb(0.045, 0.036, 0.11, sh_, -0.005, matArm);
+  band(sh_, -0.06, 0.044, 0.0012, emi(VI, 0.5));
   const el = grp(0, -0.122, 0, sh_);
-  limb(0.036, 0.031, 0.095, el, 0);
+  sph(0.038, matLeg, 0, 0, 0, el, 1, 1, 1, 18);                          // codo más oscuro
+  limb(0.036, 0.031, 0.095, el, 0, matArm);
+  band(el, -0.098, 0.031, 0.005, matBlack);                              // muñequera negra mate
+  band(el, -0.098, 0.0335, 0.0012, emi(CY, 0.55));
   const hand = grp(0, -0.11, 0, el);                                    // muñeca
-  sph(0.034, body, 0, -0.026, 0, hand, 0.62, 1.05, 1.0, 16);             // palma
+  sph(0.034, matHand, 0, -0.026, 0, hand, 0.62, 1.05, 1.0, 18);          // palma
   const fing = grp(0, -0.05, 0, hand);
-  for (let i = 0; i < 4; i++) { const f = caps(0.0085, 0.024 - (i === 3 ? 0.006 : 0) + (i === 1 ? 0.004 : 0), body, 0, -0.016, -0.019 + i * 0.0128, fing); f.rotation.x = (i - 1.5) * 0.12; }
-  const th = grp(-side * 0.006, -0.018, 0.024, hand); const t = caps(0.009, 0.02, body, 0, -0.012, 0, th); th.rotation.set(0.65, 0, side * 0.35);
+  for (let i = 0; i < 4; i++) { const f = caps(0.0085, 0.024 - (i === 3 ? 0.006 : 0) + (i === 1 ? 0.004 : 0), matHand, 0, -0.016, -0.019 + i * 0.0128, fing); f.rotation.x = (i - 1.5) * 0.12; }
+  const th = grp(-side * 0.006, -0.018, 0.024, hand); const t = caps(0.009, 0.02, matHand, 0, -0.012, 0, th); th.rotation.set(0.65, 0, side * 0.35);
   return { sh: sh_, el, hand, fing, th };
 }
 function footGeo() {
@@ -872,11 +900,16 @@ function footGeo() {
 }
 function makeLeg(side) {
   const hp = grp(side * 0.058, -0.02, 0, hips);
-  limb(0.056, 0.048, 0.17, hp, 0);
+  sph(0.06, matLeg, 0, 0.005, 0, hp, 1, 0.9, 1, 22);                    // cadera suave
+  limb(0.056, 0.048, 0.17, hp, 0, matLeg);
   const kn = grp(0, -0.17, 0, hp);
-  limb(0.048, 0.041, 0.2, kn, 0);
+  sph(0.05, matTorso, 0, 0, 0.004, kn, 1, 1, 1, 18);                    // rodilla
+  band(kn, 0.0, 0.05, 0.0012, emi(VI, 0.5)).rotation.x = 0.25;
+  limb(0.048, 0.041, 0.2, kn, 0, matLeg);
+  band(kn, -0.185, 0.04, 0.005, matBlack);                               // tobillera
   const ft = grp(0, -0.2, 0, kn);                                       // tobillo
-  const f = sh(new THREE.Mesh(footGeo(), body)); f.scale.setScalar(1.15); f.position.set(0, -0.031 * 1.15 + 0.0, 0.035); ft.add(f);
+  const f = sh(new THREE.Mesh(footGeo(), matHand)); f.scale.setScalar(1.15); f.position.set(0, -0.031 * 1.15 + 0.0, 0.035); ft.add(f);
+  const sole = sh(new THREE.Mesh(footGeo(), matBlack)); sole.scale.set(1.17, 0.3, 1.17); sole.position.set(0, -0.058, 0.035); ft.add(sole);
   return { hp, kn, ft };
 }
 const AL = makeArm(1), AR = makeArm(-1), LL = makeLeg(1), LR = makeLeg(-1);
