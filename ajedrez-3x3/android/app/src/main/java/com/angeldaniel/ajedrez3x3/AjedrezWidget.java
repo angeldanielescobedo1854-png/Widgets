@@ -98,8 +98,6 @@ public class AjedrezWidget extends AppWidgetProvider {
             v.setInt(CELLS[i], "setBackgroundColor", bg);
             v.setOnClickPendingIntent(CELLS[i], pi(ctx, ACTION_TAP, i, i));
         }
-        v.setTextViewText(R.id.reset, "Movimientos: " + p.getInt("moves", 0) + "   ·   Reiniciar");
-        v.setOnClickPendingIntent(R.id.reset, pi(ctx, ACTION_RESET, 9, -1));
         return v;
     }
 }
