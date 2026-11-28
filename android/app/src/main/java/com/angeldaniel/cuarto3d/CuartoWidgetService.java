@@ -30,7 +30,12 @@ public class CuartoWidgetService extends RemoteViewsService {
             rv.setOnClickFillInIntent(R.id.frame, new Intent());
             return rv;
         }
-        @Override public RemoteViews getLoadingView() { return null; }
+        // vista de carga = primer fotograma (nunca un hueco negro)
+        @Override public RemoteViews getLoadingView() {
+            RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_frame);
+            if (ids.length > 0) rv.setImageViewResource(R.id.frame, ids[0]);
+            return rv;
+        }
         @Override public int getViewTypeCount() { return 1; }
         @Override public long getItemId(int pos) { return pos; }
         @Override public boolean hasStableIds() { return true; }
