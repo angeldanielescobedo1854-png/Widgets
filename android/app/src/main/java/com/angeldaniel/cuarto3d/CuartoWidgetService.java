@@ -16,8 +16,8 @@ public class CuartoWidgetService extends RemoteViewsService {
         @Override public void onCreate() { onDataSetChanged(); }
         @Override public void onDataSetChanged() {
             java.util.ArrayList<Integer> l = new java.util.ArrayList<>();
-            for (int i = 0; i < 100; i++) {
-                int r = ctx.getResources().getIdentifier(String.format(java.util.Locale.US, "widget_f%02d", i), "drawable", ctx.getPackageName());
+            for (int i = 0; i < 1000; i++) {
+                int r = ctx.getResources().getIdentifier(String.format(java.util.Locale.US, "widget_f%03d", i), "drawable", ctx.getPackageName());
                 if (r == 0) break; l.add(r);
             }
             ids = new int[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i);

@@ -1283,10 +1283,8 @@ mergeStatic();
    ============================================================ */
 let last = performance.now(), tsec = 0, accM = 0, accP = 0, frameAvg = 16, lowT = 0, running = true, shadowTick = 0;
 fitCamera();
-function frame(now) {
-  if (!running) return;
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000) * SPEED; last = now; tsec += dt;
+function step(dt) {
+  tsec += dt;
   updateSim(dt); applyPose(dt, tsec);
   accM += dt; if (accM > 0.1) { accM = 0; drawMonitor(tsec); }
   accP += dt; if (accP > 0.12) { accP = 0; drawProj(tsec); }
@@ -1297,6 +1295,12 @@ function frame(now) {
   fans.forEach((f, i) => { f.rotation.z += dt * (2.5 + i); });
   updateDust(tsec); if ((frame.c = (frame.c || 0) + 1) % 30 === 0) drawClock();
   chairShadow.position.set(chair.position.x, 0.003, chair.position.z);
+}
+function frame(now) {
+  if (!running) return;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000) * SPEED; last = now;
+  step(dt);
   renderer.render(scene, camera);
   const real = (now - (frame.p || now)) / 1000; frame.p = now;
   frameAvg += (real * 1000 - frameAvg) * 0.05;
@@ -1304,7 +1308,8 @@ function frame(now) {
   if (lowT > 2 && pixelRatio > 0.8) { pixelRatio = Math.max(0.8, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); fitCamera(); lowT = 0; }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) running = false; else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } });
-requestAnimationFrame(frame);
+if (Q.get('cap')) globalThis.__advance = (sec) => { const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) step(sec / n); renderer.render(scene, camera); };   // captura de fotogramas exactos
+else requestAnimationFrame(frame);
 life();
 const ld = document.getElementById('loader'); setTimeout(() => ld && ld.classList.add('hide'), 300);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

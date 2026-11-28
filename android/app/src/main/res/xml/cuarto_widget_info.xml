@@ -9,6 +9,6 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_cuarto"
-    android:previewImage="@drawable/widget_f06"
+    android:previewImage="@drawable/widget_f006"
     android:description="@string/widget_desc"
     android:updatePeriodMillis="0" />

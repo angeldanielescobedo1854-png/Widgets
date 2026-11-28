@@ -10,14 +10,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="550"
+        android:flipInterval="100"
         android:loopViews="true"
-        android:inAnimation="@animator/widget_fade_in"
-        android:outAnimation="@animator/widget_fade_out" />
     <ImageView
         android:id="@+id/empty"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:src="@drawable/widget_f00" />
+        android:src="@drawable/widget_f000" />
 </FrameLayout>
