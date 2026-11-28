@@ -55,7 +55,7 @@ function rbox(w, h, d, r, m, x = 0, y = 0, z = 0, p = scene) {
 }
 function cyl(rt, rb, h, m, x = 0, y = 0, z = 0, p = scene, seg = 20) { const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m)); o.position.set(x, y, z); p.add(o); return o; }
 function sph(r, m, x, y, z, p = scene, sx = 1, sy = 1, sz = 1, seg = 16) { const o = sh(new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg * 0.75), m)); o.position.set(x, y, z); o.scale.set(sx, sy, sz); p.add(o); return o; }
-function caps(r, len, m, x, y, z, p) { const o = sh(new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), m)); o.position.set(x, y, z); p.add(o); return o; }
+function caps(r, len, m, x, y, z, p) { const o = sh(new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), m)); o.position.set(x, y, z); p.add(o); return o; }
 function rod(a, b, r, m, p = scene, seg = 10) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
   const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), m));
@@ -852,12 +852,15 @@ const matLeg = charMat(0x34373e, 0.66, 0.1, 0.6, 0.14);
 const matHand = charMat(0x2c2e34, 0.42, 0.25, 0.9, 0.18);    // manos y pies grafito
 const matBlack = M(0x111216, 0.85, 0.05);
 let body = matTorso;
-function lathe(pts, m, p, seg = 28) { const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), m)); p.add(o); return o; }
+function lathe(pts, m, p, seg = 44, smoothN = 48) {   // perfil interpolado con spline → silueta continua, normales suaves
+  const curve = new THREE.SplineCurve(pts.map(([a, b]) => new THREE.Vector2(a, b))); const prof = curve.getPoints(smoothN).map(v => new THREE.Vector2(Math.max(0, v.x), v.y));
+  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(prof, seg), m)); p.add(o); return o;
+}
 function limb(r1, r2, len, p, y0 = 0, m = body) {          // cápsula cónica de una sola pieza (sin costuras) que cuelga desde y0
-  const pts = [], N = 8;
+  const pts = [], N = 12;
   for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r2 * Math.cos(a)), -len + r2 * Math.sin(a))); }
   for (let i = 1; i <= N; i++) { const a = i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), r1 * Math.sin(a))); }
-  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts, 26), m)); o.position.y = y0; p.add(o); return o;
+  const o = sh(new THREE.Mesh(new THREE.LatheGeometry(pts, 36), m)); o.position.y = y0; p.add(o); return o;
 }
 // cadera
 const hips = grp(0, LEG, 0, root);
@@ -865,48 +868,46 @@ const hips = grp(0, LEG, 0, root);
 const torso = grp(0, 0.015, 0, hips);
 lathe([[0, -0.085], [0.045, -0.08], [0.075, -0.06], [0.09, -0.03], [0.096, 0.0], [0.1, 0.06], [0.11, 0.14], [0.116, 0.19], [0.108, 0.226], [0.08, 0.252], [0.045, 0.264], [0, 0.266]], matTorso, torso).scale.set(1.04, 0.88, 0.76);
 // detalles discretos: cintura negra mate con línea cian y placa pectoral apenas marcada
-function band(p, y, r, tube, m, sz = 1, sx = 1) { const g = grp(0, y, 0, p); g.scale.set(sx, 1, sz); const t = sh(new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 36), m)); t.rotation.x = Math.PI / 2; g.add(t); return g; }
+function band(p, y, r, tube, m, sz = 1, sx = 1) { const g = grp(0, y, 0, p); g.scale.set(sx, 1, sz); const t = sh(new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 48), m)); t.rotation.x = Math.PI / 2; g.add(t); return g; }
 band(torso, -0.005, 0.095, 0.007, matBlack, 0.76, 1.04);
 band(torso, -0.005, 0.1, 0.0016, emi(CY, 0.55), 0.76, 1.04);
-{ const pl = rbox(0.09, 0.07, 0.01, 0.02, M(0x3a3d45, 0.55, 0.15), 0, 0.12, 0.078, torso); pl.rotation.x = -0.12; box(0.03, 0.002, 0.002, emi(VI, 0.6), 0, 0.105, 0.085, torso, false).rotation.x = -0.12; }
+{ const pl = sph(0.05, M(0x454850, 0.6, 0.12), 0, 0.12, 0.066, torso, 0.95, 0.72, 0.2, 32); pl.rotation.x = -0.12; box(0.03, 0.002, 0.002, emi(VI, 0.6), 0, 0.105, 0.085, torso, false).rotation.x = -0.12; }
 // cuello + cabeza esférica
 const neck = grp(0, 0.226, 0, torso);
-lathe([[0.06, -0.03], [0.05, -0.012], [0.04, 0.008], [0.036, 0.025], [0.042, 0.045], [0.0, 0.05]], matLeg, neck, 24);
-band(neck, -0.004, 0.047, 0.006, matBlack);
+lathe([[0.062, -0.035], [0.05, -0.012], [0.04, 0.008], [0.036, 0.025], [0.042, 0.045], [0.02, 0.055], [0.0, 0.056]], matLeg, neck, 36, 30);
+band(neck, -0.004, 0.047, 0.005, matBlack);
 band(neck, -0.004, 0.051, 0.0014, emi(CY, 0.6));
 const head = grp(0, 0.03, 0, neck);
-sph(0.166, matHead, 0, 0.155, 0, head, 1, 1, 1, 48);
+sph(0.166, matHead, 0, 0.155, 0, head, 1, 1, 1, 64);
 function makeArm(side) {
   const sh_ = grp(side * 0.12, 0.188, 0, torso);
-  sph(0.05, matTorso, -side * 0.012, 0.0, 0, sh_, 1.05, 0.95, 0.9, 24);   // hombro que se funde con el torso
-  limb(0.045, 0.036, 0.11, sh_, -0.005, matArm);
+  sph(0.047, matArm, -side * 0.006, -0.004, 0, sh_, 1.06, 1, 0.96, 36);   // hombro redondeado que se funde con el torso
+  limb(0.045, 0.036, 0.117, sh_, -0.005, matArm);
   band(sh_, -0.06, 0.044, 0.0012, emi(VI, 0.5));
   const el = grp(0, -0.122, 0, sh_);
-  sph(0.038, matLeg, 0, 0, 0, el, 1, 1, 1, 18);                          // codo más oscuro
-  limb(0.036, 0.031, 0.095, el, 0, matArm);
-  band(el, -0.098, 0.031, 0.005, matBlack);                              // muñequera negra mate
-  band(el, -0.098, 0.0335, 0.0012, emi(CY, 0.55));
+  limb(0.036, 0.03, 0.1, el, 0, matArm);                                // el codo es la unión de dos semiesferas iguales
+  band(el, -0.088, 0.0305, 0.0042, matBlack);                            // muñequera negra mate
+  band(el, -0.088, 0.0332, 0.001, emi(CY, 0.55));
   const hand = grp(0, -0.11, 0, el);                                    // muñeca
-  sph(0.034, matHand, 0, -0.026, 0, hand, 0.62, 1.05, 1.0, 18);          // palma
+  sph(0.032, matHand, 0, -0.008, 0, hand, 0.9, 0.9, 0.9, 28);            // unión de la muñeca
+  sph(0.034, matHand, 0, -0.026, 0, hand, 0.62, 1.05, 1.0, 32);          // palma
   const fing = grp(0, -0.05, 0, hand);
   for (let i = 0; i < 4; i++) { const f = caps(0.0085, 0.024 - (i === 3 ? 0.006 : 0) + (i === 1 ? 0.004 : 0), matHand, 0, -0.016, -0.019 + i * 0.0128, fing); f.rotation.x = (i - 1.5) * 0.12; }
   const th = grp(-side * 0.006, -0.018, 0.024, hand); const t = caps(0.009, 0.02, matHand, 0, -0.012, 0, th); th.rotation.set(0.65, 0, side * 0.35);
   return { sh: sh_, el, hand, fing, th };
 }
 function footGeo() {
-  const g = new THREE.SphereGeometry(0.06, 26, 18), p = g.attributes.position;
+  const g = new THREE.SphereGeometry(0.06, 40, 28), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { let x = p.getX(i) * 0.82, y = p.getY(i) * 0.55, z = p.getZ(i) * 1.35; if (y < -0.022) y = -0.022 - (y + 0.022) * 0.18; if (z > 0) { z *= 1.06; y *= 1 - 0.15 * z / 0.085; } p.setXYZ(i, x, y, z); }
   g.computeVertexNormals(); return g;
 }
 function makeLeg(side) {
   const hp = grp(side * 0.058, -0.02, 0, hips);
-  sph(0.06, matLeg, 0, 0.005, 0, hp, 1, 0.9, 1, 22);                    // cadera suave
+  sph(0.058, matLeg, 0, 0.0, 0, hp, 1, 1, 1, 36);                       // cadera suave
   limb(0.056, 0.048, 0.17, hp, 0, matLeg);
   const kn = grp(0, -0.17, 0, hp);
-  sph(0.05, matTorso, 0, 0, 0.004, kn, 1, 1, 1, 18);                    // rodilla
-  band(kn, 0.0, 0.05, 0.0012, emi(VI, 0.5)).rotation.x = 0.25;
   limb(0.048, 0.041, 0.2, kn, 0, matLeg);
-  band(kn, -0.185, 0.04, 0.005, matBlack);                               // tobillera
+  band(kn, -0.185, 0.0405, 0.004, matBlack);                             // tobillera
   const ft = grp(0, -0.2, 0, kn);                                       // tobillo
   const f = sh(new THREE.Mesh(footGeo(), matHand)); f.scale.setScalar(1.15); f.position.set(0, -0.031 * 1.15 + 0.0, 0.035); ft.add(f);
   const sole = sh(new THREE.Mesh(footGeo(), matBlack)); sole.scale.set(1.17, 0.3, 1.17); sole.position.set(0, -0.058, 0.035); ft.add(sole);
@@ -920,7 +921,7 @@ const charShadow = blob(0.38, 0.32, 0, 0, 0.55); charShadow.userData.dyn = true;
 
 /* ---------- pose + animación ---------- */
 const P0 = { hy: 0, tl: 0, tt: 0, hx: 0, hw: 0, hz: 0, ls: 0.05, le: -0.22, lz: 0.12, rs: 0.05, re: -0.22, rz: -0.12, lh: 0, lk: 0.05, rh: 0, rk: 0.05, wr: 0, fc: 1, gl: 0.25, gr: 0.25, lwx: 0, rwx: 0 };
-let cur = { ...P0 }, vel = {}, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, tclock = 0, turnErr = 0;
+let cur = { ...P0 }, vel = {}, tgt = { ...P0 }, smooth = 7, walking = false, walkAmp = 0, phase = 0, typing = false, typeMode = 'keys', tclock = 0, turnErr = 0, moveSpd = 0, yawVel = 0, lastYaw = 0, turnStep = 0;
 for (const k in P0) vel[k] = 0;
 const setPose = (o, k = 7) => { tgt = { ...P0, ...o }; smooth = k; };
 const lookAt = { yaw: 0, pitch: 0, ty: 0, tp: 0, next: 1 };
@@ -934,30 +935,32 @@ function applyPose(dt, t) {
   lookAt.next -= dt; if (lookAt.next < 0) { lookAt.next = 1.2 + Math.random() * 2.8; lookAt.ty = (Math.random() - 0.5) * 0.9; lookAt.tp = (Math.random() - 0.5) * 0.25; }
   lookAt.yaw += (lookAt.ty - lookAt.yaw) * Math.min(1, dt * 2.2); lookAt.pitch += (lookAt.tp - lookAt.pitch) * Math.min(1, dt * 2.2);
   const busy = typing ? 0.25 : 1;
+  const stand = where.v === 'floor' ? Math.max(0, 1 - A) * Math.max(0, 1 + cur.hy * 12) : 0;   // de pie y quieto
+  const shift = Math.sin(t * 0.33) * stand, breath = Math.sin(t * 1.7);
   // cadera: rebote vertical (2 por ciclo), balanceo lateral y giro
   hips.position.y = LEG + cur.hy - (1 - Math.abs(cs)) * 0.0 + (Math.abs(cs) - 0.64) * 0.022 * A;
-  hips.position.x = sw * 0.012 * A;
-  hips.rotation.z = -sw * 0.05 * A; hips.rotation.y = -sw * 0.12 * A;
-  torso.rotation.x = cur.tl + br + 0.06 * A; torso.rotation.y = cur.tt + sw * 0.2 * A + Math.sin(t * 0.6 + 2) * 0.03; torso.rotation.z = sw * 0.05 * A + Math.sin(t * 0.8) * 0.015;
+  hips.position.x = sw * 0.012 * A + shift * 0.007;
+  hips.rotation.z = -sw * 0.05 * A - shift * 0.025; hips.rotation.y = -sw * 0.12 * A + Math.max(-0.5, Math.min(0.5, turnErr)) * 0.12;
+  torso.rotation.x = cur.tl + br + 0.06 * A; torso.rotation.y = cur.tt + sw * 0.2 * A + Math.sin(t * 0.6 + 2) * 0.03 + Math.max(-0.6, Math.min(0.6, turnErr)) * 0.28; torso.rotation.z = sw * 0.05 * A + Math.sin(t * 0.8) * 0.012 + shift * 0.03; torso.scale.set(1 + breath * 0.006, 1 + breath * 0.008, 1 + breath * 0.01);
   // cabeza: acompaña al cuerpo, anticipa los giros y mira alrededor
   const look = Math.max(-0.7, Math.min(0.7, turnErr)) * 0.6;
   neck.rotation.x = cur.hx * 0.4 - br * 0.6 + s2 * 0.02 * A;
   head.rotation.x = cur.hx * 0.6 + lookAt.pitch * busy * 0.5;
-  head.rotation.y = cur.hw + look + lookAt.yaw * busy * (1 - A * 0.6) - sw * 0.14 * A;
-  head.rotation.z = cur.hz + Math.sin(t * 0.5) * 0.02 - sw * 0.03 * A;
+  head.rotation.y = cur.hw + look + lookAt.yaw * busy * (1 - A * 0.6) - sw * 0.1 * A;
+  head.rotation.z = cur.hz + Math.sin(t * 0.5) * 0.02 - sw * 0.03 * A - shift * 0.03;
   // brazos con balanceo opuesto a las piernas
-  const ty = typing ? 1 : 0;
-  AL.sh.rotation.set(cur.ls + sw * 0.55 * A + Math.sin(t * 1.1) * 0.025, 0, cur.lz + br * 1.5 + 0.06 * A);
-  AR.sh.rotation.set(cur.rs - sw * 0.55 * A + Math.sin(t * 1.3 + 1) * 0.025, ty * Math.sin(tclock * 1.6) * 0.06, cur.rz - br * 1.5 - 0.06 * A);
-  AL.el.rotation.x = cur.le - (0.1 + Math.max(0, -sw) * 0.5) * A + ty * Math.sin(tclock * 16) * 0.04;
-  AR.el.rotation.x = cur.re - (0.1 + Math.max(0, sw) * 0.5) * A + ty * Math.sin(tclock * 2.1 + 1) * 0.03;
-  AL.hand.rotation.set(cur.lwx + ty * (Math.sin(tclock * 18) * 0.1), cur.wr * Math.PI / 2, 0.15 * A);
-  AR.hand.rotation.set(cur.rwx + ty * Math.sin(tclock * 3.1) * 0.04, -cur.wr * Math.PI / 2, -0.15 * A);
-  AL.fing.rotation.z = -(cur.gl + ty * Math.max(0, Math.sin(tclock * 13)) * 0.3); AR.fing.rotation.z = cur.gr + ty * Math.max(0, Math.sin(tclock * 7)) * 0.15;
+  const ty = typing ? 1 : 0, mz = typing && typeMode === 'mouse' ? 1 : 0, kz = ty - mz;
+  AL.sh.rotation.set(cur.ls + sw * 0.55 * A + Math.sin(t * 1.1) * 0.025 * (1 + stand), 0, cur.lz + br * 1.5 + 0.06 * A + shift * 0.03);
+  AR.sh.rotation.set(cur.rs - sw * 0.55 * A + Math.sin(t * 1.3 + 1) * 0.025 * (1 + stand) + mz * Math.sin(tclock * 1.1) * 0.05, mz * -(0.3 + Math.sin(tclock * 1.6) * 0.07) + kz * Math.sin(tclock * 1.6) * 0.03, cur.rz - br * 1.5 - 0.06 * A - mz * 0.18 + shift * 0.03);
+  AL.el.rotation.x = cur.le - (0.1 + Math.max(0, -sw) * 0.5) * A + ty * (Math.sin(tclock * 15) * 0.03 + Math.sin(tclock * 9.3) * 0.02) * (mz ? 0.4 : 1);
+  AR.el.rotation.x = cur.re - (0.1 + Math.max(0, sw) * 0.5) * A + kz * (Math.sin(tclock * 13 + 1) * 0.03 + Math.sin(tclock * 7.7) * 0.02) + mz * (0.15 + Math.sin(tclock * 2.3) * 0.04);
+  AL.hand.rotation.set(cur.lwx + ty * Math.max(0, Math.sin(tclock * 17)) * 0.12 * (mz ? 0.5 : 1) + Math.sin(t * 0.9) * 0.05 * stand, cur.wr * Math.PI / 2, 0.15 * A);
+  AR.hand.rotation.set(cur.rwx + kz * Math.max(0, Math.sin(tclock * 19 + 2)) * 0.12 + mz * Math.sin(tclock * 3.1) * 0.05 + Math.sin(t * 0.8 + 1) * 0.05 * stand, -cur.wr * Math.PI / 2 + mz * Math.sin(tclock * 1.7) * 0.15, -0.15 * A);
+  AL.fing.rotation.z = -(cur.gl + ty * Math.max(0, Math.sin(tclock * 13)) * 0.3 + Math.sin(t * 0.7) * 0.06); AR.fing.rotation.z = cur.gr + kz * Math.max(0, Math.sin(tclock * 11)) * 0.3 + mz * 0.25 + Math.sin(t * 0.6 + 1) * 0.06;
   // piernas: la rodilla se flexiona en la fase de vuelo
   LL.hp.rotation.x = cur.lh - sw * 0.45 * A; LR.hp.rotation.x = cur.rh + sw * 0.45 * A;
-  LL.kn.rotation.x = cur.lk + (0.95 * Math.max(0, cs) + 0.08) * A;
-  LR.kn.rotation.x = cur.rk + (0.95 * Math.max(0, -cs) + 0.08) * A;
+  LL.kn.rotation.x = cur.lk + (0.95 * Math.max(0, cs) + 0.08) * A + Math.max(0, shift) * 0.08;
+  LR.kn.rotation.x = cur.rk + (0.95 * Math.max(0, -cs) + 0.08) * A + Math.max(0, -shift) * 0.08;
   // tobillos: pie plano en el apoyo, talón al contacto y punta al despegar
   LL.ft.rotation.x = -(LL.hp.rotation.x + LL.kn.rotation.x) * cur.fc + (0.35 * Math.max(0, cs) - 0.22 * Math.max(0, sw)) * A;
   LR.ft.rotation.x = -(LR.hp.rotation.x + LR.kn.rotation.x) * cur.fc + (0.35 * Math.max(0, -cs) - 0.22 * Math.max(0, -sw)) * A;
@@ -969,7 +972,7 @@ function applyPose(dt, t) {
 const timers = [], tweens = [];
 const sleep = (s) => new Promise(r => timers.push({ t: s, r }));
 const rnd = (a, b) => a + Math.random() * (b - a);
-const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);   // smootherstep: velocidad y aceleración nulas en los extremos
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const tween = (dur, fn) => new Promise(r => tweens.push({ t: 0, dur, fn, r }));
 let mover = null;
@@ -1019,11 +1022,11 @@ function moveRoot(o, dur) {
   const c = o.chair ? { x: chair.position.x, z: chair.position.z, y: chair.rotation.y, dy: wrap(o.chair.yaw - chair.rotation.y) } : null;
   return tween(dur, (e) => {
     if (o.x !== undefined) root.position.x = x0 + (o.x - x0) * e; if (o.z !== undefined) root.position.z = z0 + (o.z - z0) * e;
-    if (o.yaw !== undefined) root.rotation.y = y0 + dy * e;
+    if (o.yaw !== undefined) { root.rotation.y = y0 + dy * e; turnErr = dy * (1 - e) * 0.8; }
     if (c) { chair.position.x = c.x + (o.chair.x - c.x) * e; chair.position.z = c.z + (o.chair.z - c.z) * e; chair.rotation.y = c.y + c.dy * e; }
   });
 }
-const turnTo = (yaw, dur = 0.7) => moveRoot({ yaw }, dur);
+const turnTo = (yaw, dur = 0.4) => moveRoot({ yaw }, Math.max(dur, 0.25 + Math.abs(wrap(yaw - root.rotation.y)) / 2.6));
 const faceYaw = (x, z) => Math.atan2(x - root.position.x, z - root.position.z);
 
 function updateSim(dt) {
@@ -1035,14 +1038,23 @@ function updateSim(dt) {
     if (d < (mover.final ? 0.015 : 0.06)) { const r = mover.r; const fin = mover.final; mover = null; if (fin) walking = false; r(); }
     else {
       const want = Math.atan2(dx, dz), err = wrap(want - root.rotation.y); turnErr = err;
-      root.rotation.y += Math.sign(err) * Math.min(Math.abs(err), dt * (walking ? 4 : 5));
-      if (Math.abs(err) < 0.35 || (walking && Math.abs(err) < 0.9)) {        // gira primero, luego avanza
-        const st = Math.min(d, mover.spd * dt * (0.35 + 0.65 * walkAmp)); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += st / 0.74 * Math.PI * 2;
-      } else walking = false;
+      // giro con inercia: acelera y frena (sin giros instantáneos)
+      yawVel += (err * 22 - yawVel * 9) * Math.min(dt, 0.04); yawVel = Math.max(-3.2, Math.min(3.2, yawVel));
+      root.rotation.y += yawVel * dt;
+      if (Math.abs(err) < 0.4 || (walking && Math.abs(err) < 1.0)) {        // el torso orienta primero, luego avanza
+        const brake = mover.final ? Math.sqrt(2 * 1.4 * d) : 9;            // frena suavemente al llegar
+        const want_v = Math.min(mover.spd * (1 - Math.min(0.6, Math.abs(err))), brake);
+        moveSpd += Math.max(-2.2 * dt, Math.min(1.6 * dt, want_v - moveSpd));
+        const st = Math.min(d, Math.max(0.02 * dt, moveSpd) * dt); root.position.x += dx / d * st; root.position.z += dz / d * st; walking = true; phase += st / 0.74 * Math.PI * 2;
+      } else { walking = false; moveSpd = Math.max(0, moveSpd - 2.5 * dt); }
     }
-  } else { walking = false; turnErr *= Math.max(0, 1 - dt * 4); }
-  walkAmp += ((walking ? 1 : 0) - walkAmp) * Math.min(1, dt * 9);
-  if (!walking && walkAmp < 0.02) phase = 0;
+  } else { walking = false; moveSpd = 0; yawVel *= Math.max(0, 1 - dt * 8); turnErr *= Math.max(0, 1 - dt * 4); }
+  // giros en el sitio: pequeños pasos para que los pies no patinen
+  const dYaw = Math.abs(wrap(root.rotation.y - lastYaw)); lastYaw = root.rotation.y;
+  if (!walking && where.v === 'floor' && cur.hy > -0.03 && dYaw > dt * 0.4) { turnStep = Math.min(1, turnStep + dt * 5); phase += dYaw * 2.4; } else turnStep = Math.max(0, turnStep - dt * 3);
+  const ampT = walking ? Math.min(1, 0.25 + moveSpd / 0.8) : turnStep * 0.32;
+  walkAmp += (ampT - walkAmp) * Math.min(1, dt * 6);
+  if (walkAmp < 0.01) phase = Math.round(phase / Math.PI) * Math.PI;
 }
 
 /* ---------- poses ---------- */
@@ -1089,7 +1101,8 @@ async function routinePC() {
   const total = rnd(4, 7.5); let el = 0;
   while (el < total) {
     const r = Math.random(), d = rnd(1.1, 2.0); el += d;
-    if (r < 0.62) { typing = true; setPose({ ...SIT_PC, hx: -0.12 + rnd(-0.06, 0.06), hw: rnd(-0.15, 0.15), tl: SIT_PC.tl + rnd(-0.05, 0.05) }, 4); }
+    if (r < 0.4) { typing = true; typeMode = 'keys'; setPose({ ...SIT_PC, hx: -0.12 + rnd(-0.06, 0.06), hw: rnd(-0.15, 0.15), tl: SIT_PC.tl + rnd(-0.05, 0.05) }, 4); }
+    else if (r < 0.62) { typing = true; typeMode = 'mouse'; setPose({ ...SIT_PC, hx: -0.1 + rnd(-0.05, 0.05), hw: rnd(-0.2, 0.1), tt: -0.08, rs: -0.9, re: -0.8, rz: -0.28, tl: SIT_PC.tl - 0.03 }, 4); }
     else if (r < 0.74) { typing = false; setPose({ ...SIT_PC, tl: -0.12, hx: -0.15, ls: -2.7, le: -0.25, lz: 0.35, rs: -2.7, re: -0.25, rz: -0.35, wr: 0, gl: 0.0, gr: 0.0, lwx: 0, rwx: 0 }, 3); }   // estirarse en la silla
     else if (r < 0.87) { typing = false; setPose({ ...SIT_PC, hw: rnd(-0.6, 0.6), hz: rnd(-0.15, 0.15), tl: 0.02, ls: -0.35, le: -0.6, rs: -0.9 }, 3); }                // mirar alrededor
     else { typing = true; setPose({ ...SIT_PC, tl: 0.3, hx: -0.05, hz: 0.12 }, 3); }                                                                         // se acerca a la pantalla
