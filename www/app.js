@@ -105,10 +105,10 @@ const plaster = canvasTex(512, 512, (c, w, h) => {
   c.fillStyle = '#85858f'; c.fillRect(0, 0, w, h); noise(c, w, h, 20000, 0.025, 3); noise(c, w, h, 300, 0.03, 10);
 }, [2.5, 1.5]);
 const wallMat = mat(0xffffff, 0.95, 0, { map: plaster, bumpMap: plaster, bumpScale: 0.8, envMapIntensity: 0.25 });
-box(W + 0.6, H + 0.6, 0.3, wallMat, 0, H / 2, -1.95, scene, false).receiveShadow = true;
-box(0.3, H + 0.6, 5.6, wallMat, -2.15, H / 2, 1.0, scene, false).receiveShadow = true;
-box(0.3, H + 0.6, 5.6, wallMat, 2.15, H / 2, 1.0, scene, false).receiveShadow = true;
-box(W + 0.6, 0.3, 5.6, mat(0x34343c, 0.9), 0, H + 0.15, 1.0, scene, false).receiveShadow = true;
+box(W + 0.16, H + 0.16, 0.08, wallMat, 0, H / 2 , -1.84, scene, false).receiveShadow = true;
+box(0.08, H + 0.16, D, wallMat, -2.04, H / 2, 0, scene, false).receiveShadow = true;
+box(0.08, H + 0.16, D, wallMat, 2.04, H / 2, 0, scene, false).receiveShadow = true;
+box(W + 0.16, 0.08, D, mat(0x34343c, 0.9), 0, H + 0.04, 0, scene, false).receiveShadow = true;
 
 const floorTex = canvasTex(1024, 1024, (c, w, h) => {
   c.fillStyle = '#34343b'; c.fillRect(0, 0, w, h);
@@ -123,7 +123,7 @@ const floorTex = canvasTex(1024, 1024, (c, w, h) => {
   }
 }, [1.6, 1.6]);
 const floorMat = mat(0xe0e0e4, 0.38, 0.05, { map: floorTex, bumpMap: floorTex, bumpScale: 0.5, envMapIntensity: 0.3 });
-const floor = box(W, 0.2, 5.6, floorMat, 0, -0.1, 1.0, scene, false); floor.receiveShadow = true;
+const floor = box(W, 0.08, D, floorMat, 0, -0.04, 0, scene, false); floor.receiveShadow = true;
 const skirt = mat(0x0e0e12, 0.45, 0.1);
 rbox(W, 0.1, 0.035, 0.01, skirt, 0, 0.05, -1.78, scene, 2);
 rbox(0.035, 0.1, D, 0.01, skirt, -1.98, 0.05, 0, scene, 2);
@@ -938,37 +938,45 @@ function drawScreen(t) {
 
 /* ---------- cámara frontal que llena el widget ---------- */
 const target = new THREE.Vector3(0, 1.0, -1.8);
-const cam = { yaw: 0, pitch: 0.1, ty: 0, tp: 0.1, dist: 7.4, px: 0, follow: false };
+const cam = { yaw: 0, pitch: 0.12, ty: 0, tp: 0.12, dist: 7.4, px: 0, follow: false };
 let dragging = false, lx = 0, ly = 0, lastInput = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); lastInput = performance.now(); });
 canvas.addEventListener('pointermove', (e) => {
   if (!dragging) return;
-  cam.ty = Math.max(-0.24, Math.min(0.24, cam.ty - (e.clientX - lx) * 0.0035));
-  cam.tp = Math.max(0.04, Math.min(0.24, cam.tp + (e.clientY - ly) * 0.002));
+  cam.ty = Math.max(-0.2, Math.min(0.2, cam.ty - (e.clientX - lx) * 0.0035));
+  cam.tp = Math.max(0.06, Math.min(0.22, cam.tp + (e.clientY - ly) * 0.002));
   lx = e.clientX; ly = e.clientY; lastInput = performance.now();
 });
 const endDrag = () => { dragging = false; };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
-canvas.addEventListener('dblclick', () => { cam.ty = 0; cam.tp = 0.1; });
+canvas.addEventListener('dblclick', () => { cam.ty = 0; cam.tp = 0.12; });
+const PIV = new THREE.Vector3(0, 1.2, 0);
+function placeCam(R, yaw, pitch) {
+  camera.position.set(PIV.x + Math.sin(yaw) * Math.cos(pitch) * R, PIV.y + Math.sin(pitch) * R, PIV.z + Math.cos(yaw) * Math.cos(pitch) * R);
+  camera.lookAt(PIV); camera.updateMatrixWorld(true);
+}
 function fitCamera() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  if (camera.aspect >= 1.1) { cam.dist = 7.4; camera.fov = 33; cam.follow = false; }
-  else { cam.dist = 6.0; const th = 1.35 / cam.dist; camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(th / camera.aspect)), 34, 56); cam.follow = true; }
-  if (cam.fixed) cam.dist = cam.fixed;
+  camera.aspect = w / h; camera.fov = camera.aspect < 1 ? 40 : 30; camera.updateProjectionMatrix();
+  // distancia mínima para ver TODO el cuarto (8 esquinas) con un margen pequeño
+  const v = new THREE.Vector3();
+  let R = 4;
+  for (; R < 40; R += 0.1) {
+    placeCam(R, 0, 0.12); let ok = true;
+    for (const x of [-2.08, 2.08]) for (const y of [-0.08, H + 0.08]) for (const z of [-1.85, 1.8]) { v.set(x, y, z).project(camera); if (Math.abs(v.x) > 0.985 || Math.abs(v.y) > 0.985) ok = false; }
+    if (ok) break;
+  }
+  cam.dist = cam.fixed || R;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', fitCamera); fitCamera();
 function updateCamera(dt, t) {
-  if (!dragging && performance.now() - lastInput > 3000) cam.ty += (Math.sin(t * 0.22) * 0.07 - cam.ty) * Math.min(1, dt * 0.4);
-  const px = cam.follow ? THREE.MathUtils.clamp(S.x * 0.75, -1.1, 1.1) : 0;
-  cam.px += (px - cam.px) * Math.min(1, dt * 1.6);
+  if (!dragging && performance.now() - lastInput > 3000) cam.ty += (Math.sin(t * 0.22) * 0.06 - cam.ty) * Math.min(1, dt * 0.4);
   cam.yaw += (cam.ty - cam.yaw) * Math.min(1, dt * 5); cam.pitch += (cam.tp - cam.pitch) * Math.min(1, dt * 5);
-  const pv = new THREE.Vector3(cam.px, 1.1, -1.8);
-  camera.position.set(pv.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, pv.y + Math.sin(cam.pitch) * cam.dist + 0.0, pv.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
-  camera.lookAt(pv.x, pv.y - 0.1, pv.z + 0.8);
+  placeCam(cam.dist, cam.yaw, cam.pitch);
 }
+
 /* ---------- optimización: objetos estáticos congelados ---------- */
 scene.updateMatrixWorld(true);
 for (const o of [bedG, deskG, floor]) o.traverse(c => { c.matrixAutoUpdate = false; c.updateMatrix(); });
