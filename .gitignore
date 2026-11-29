@@ -6,3 +6,7 @@ android/app/build/
 ajedrez-3x3/android/.gradle/
 ajedrez-3x3/android/build/
 ajedrez-3x3/android/app/build/
+
+rueda-apps/android/.gradle/
+rueda-apps/android/build/
+rueda-apps/android/app/build/
